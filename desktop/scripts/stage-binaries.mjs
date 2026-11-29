@@ -10,13 +10,19 @@ const [platform = process.platform, arch = process.arch] = process.argv.slice(2)
 const ext = platform === "win32" ? ".exe" : "";
 const nm = join(root, "node_modules");
 
-const ffmpeg = join(nm, "ffmpeg-static", `ffmpeg${ext}`);
-if (!existsSync(ffmpeg) || platform !== process.platform) {
-  // ffmpeg-static's own installer fetches the build for another platform.
+// The host build ships with ffmpeg-static; other targets are fetched by its own installer into
+// vendor/.cache so node_modules keeps the binary the dev app runs with.
+const host = platform === process.platform && arch === process.arch;
+let ffmpeg = join(nm, "ffmpeg-static", `ffmpeg${ext}`);
+if (!host) {
+  ffmpeg = join(root, "vendor", ".cache", `${platform}-${arch}`, `ffmpeg${ext}`);
+  mkdirSync(dirname(ffmpeg), { recursive: true });
+}
+if (!existsSync(ffmpeg)) {
   execSync("node install.js", {
     cwd: join(nm, "ffmpeg-static"),
     stdio: "inherit",
-    env: { ...process.env, npm_config_platform: platform, npm_config_arch: arch },
+    env: { ...process.env, FFMPEG_BIN: ffmpeg, npm_config_platform: platform, npm_config_arch: arch },
   });
 }
 const ffprobe = join(nm, "ffprobe-static", "bin", platform, arch, `ffprobe${ext}`);
