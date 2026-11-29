@@ -3,14 +3,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Lock, Trash2 } from "lucide-react";
 
+import ShareLinks from "../../components/ShareLinks";
 import { StatusBadge, Thumb, VisibilityBadge } from "../../components/VideoBits";
 import {
   Badge, Button, Card, CardHeader, CodeBlock, ConfirmModal, CopyField, Field, Input, LoadingBlock, Select, Tabs, Textarea, useToast,
 } from "../../components/ui";
 import { useCategories, useVideo } from "../../hooks/queries";
 import { del, get, patch } from "../../lib/api";
-import { bytes, date, duration } from "../../lib/format";
-import type { Visibility } from "../../lib/types";
+import { bitrate, bytes, date, duration } from "../../lib/format";
+import type { Video, Visibility } from "../../lib/types";
 
 interface EmbedInfo {
   embed_url: string;
@@ -22,9 +23,58 @@ interface EmbedInfo {
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5 border-t border-line first:border-t-0 text-[13.5px]">
+    <div className="flex items-center justify-between gap-4 py-2.5 border-t border-line text-[13.5px]">
       <span className="text-ink-3">{label}</span>
       <span className="text-right">{value}</span>
+    </div>
+  );
+}
+
+/** Each quality's resolution, bitrate and stored size, with the total. */
+function Qualities({ v }: { v: Video }) {
+  const rows = v.rendition_info;
+  const sum = rows.reduce((a, r) => a + (r.bytes ?? 0), 0);
+  return (
+    <div className="py-3 text-[13.5px]">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="text-ink-3">{v.source === "mp4" ? "File" : "Qualities"}</span>
+        <span className="tabular-nums"><span className="font-medium">{bytes(v.size_bytes)}</span> <span className="text-ink-3">total</span></span>
+      </div>
+      {v.source === "mp4" ? (
+        <p className="mt-1 text-[12.5px] text-ink-3">Original quality (single MP4), {v.width}×{v.height}</p>
+      ) : rows.length ? (
+        <table className="mt-2.5 w-full tabular-nums">
+          <thead>
+            <tr className="text-[11px] font-medium uppercase tracking-[0.06em] text-ink-4">
+              <th className="pb-1.5 text-left font-medium">Quality</th>
+              <th className="pb-1.5 text-left font-medium">Resolution</th>
+              <th className="pb-1.5 text-right font-medium">Bitrate</th>
+              <th className="pb-1.5 text-right font-medium">Size</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.quality} className="border-t border-line">
+                <td className="py-2 font-semibold">{r.quality}p</td>
+                <td className="py-2 text-ink-3 text-[12.5px]">{r.width}×{r.height}</td>
+                <td className="py-2 text-right text-ink-3 text-[12.5px]">{bitrate(r.bitrate)}</td>
+                <td className="py-2 text-right">
+                  {r.bytes == null ? (
+                    <span className="text-ink-4">-</span>
+                  ) : (
+                    <>
+                      <span className="font-medium">{bytes(r.bytes)}</span>
+                      {sum > 0 && rows.length > 1 && <span className="ml-1.5 text-[11.5px] text-ink-4">{Math.round((100 * r.bytes) / sum)}%</span>}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="mt-1 text-[12.5px] text-ink-3">-</p>
+      )}
     </div>
   );
 }
@@ -136,14 +186,14 @@ export default function VideoDetail() {
               <Field label="Visibility" hint={v.visibility === "public" && v.effective_visibility === "private" ? "Private because its category is private." : undefined}>
                 <Tabs value={form.visibility} onChange={(x) => setForm({ ...form, visibility: x })} tabs={[{ value: "public", label: "Public" }, { value: "private", label: "Private" }]} />
               </Field>
+              {form.visibility === "public" && <ShareLinks video={v} savedPublic={v.effective_visibility === "public"} />}
               <div className="flex justify-end"><Button type="submit" disabled={!dirty || !form.title.trim()} loading={save.isPending}>Save changes</Button></div>
             </form>
           </Card>
           <Card className="px-6 py-3">
-            <Row label="Qualities" value={v.qualities.length ? v.qualities.map((q) => `${q}p`).join(" · ") : v.source === "mp4" ? "Original (MP4)" : "-"} />
+            <Qualities v={v} />
             <Row label="Duration" value={duration(v.duration)} />
-            <Row label="Resolution" value={v.width ? `${v.width}×${v.height}` : "-"} />
-            <Row label="Size" value={bytes(v.size_bytes)} />
+            <Row label="Source" value={v.width ? `${v.width}×${v.height}` : "-"} />
             <Row label="Protection" value={v.source === "hls" ? "AES-128 encrypted HLS" : "Signed MP4 link"} />
             <Row label="Uploaded from" value={v.uploaded_via === "desktop" ? "Desktop app" : "Web"} />
             <Row label="File" value={<span className="truncate max-w-[180px] inline-block align-bottom">{v.original_filename || "-"}</span>} />

@@ -35,3 +35,22 @@ export function hours(seconds: number): string {
   const h = seconds / 3600;
   return h < 1 ? `${Math.round(seconds / 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`;
 }
+
+/** "in 45 min", "in 5 h", "in 6 days" for a future moment. */
+export function until(iso: string): string {
+  const s = (new Date(iso).getTime() - Date.now()) / 1000;
+  if (s <= 0) return "expired";
+  if (s < 3600) return `in ${Math.max(1, Math.round(s / 60))} min`;
+  if (s < 86400) return `in ${Math.round(s / 3600)} h`;
+  const d = Math.round(s / 86400);
+  return `in ${d} day${d === 1 ? "" : "s"}`;
+}
+
+export function dateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+export function bitrate(bps: number): string {
+  if (!bps) return "-";
+  return bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mbps` : `${Math.round(bps / 1e3)} kbps`;
+}

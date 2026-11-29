@@ -1,3 +1,8 @@
+from datetime import timedelta
+
+from django.utils import timezone
+
+from library.models import ShareLink
 import time
 
 import pytest
@@ -143,6 +148,11 @@ def test_hls_upload_flow(acme, no_r2_network):
     }, format="json")
     assert r.status_code == 200, r.data
     assert r.data["video"]["status"] == "ready" and r.data["video"]["qualities"] == [720]
+    # Sizes are measured from the bucket listing, not taken from the uploader's claim.
+    assert r.data["video"]["size_bytes"] == 5_901_900
+    assert r.data["video"]["rendition_info"] == [
+        {"quality": 720, "width": 1280, "height": 720, "bitrate": 2800000, "bytes": 5_000_500},
+    ]
     # no more uploads once ready
     assert api.post(f"/api/v1/videos/{vid}/upload-urls", {"files": ["thumb.jpg"]}, format="json").status_code == 409
     assert api.get(f"/api/v1/videos/{vid}/upload-key").status_code == 409
@@ -169,7 +179,7 @@ def test_mp4_upload_flow(acme, no_r2_network):
     assert api.post(f"/api/v1/videos/{vid}/upload-urls", {"files": ["video.mp4"]}, format="json").status_code == 200
     assert api.post(f"/api/v1/videos/{vid}/upload-urls", {"files": ["720p/seg_00000.ts"]}, format="json").status_code == 400
     r = api.post(f"/api/v1/videos/{vid}/complete", {"duration": 5, "width": 640, "height": 360}, format="json")
-    assert r.status_code == 200 and r.data["video"]["size_bytes"] == 1234
+    assert r.status_code == 200 and r.data["video"]["size_bytes"] == 5_901_900
 
 
 def test_upload_needs_ready_bucket(acme):
@@ -202,3 +212,61 @@ def test_playback_token_endpoint(acme, other, ready_video):
     o = other[0]
     assert api.post("/api/v1/playback-token", {"video_id": str(ready_video.id)}, format="json",
                     HTTP_AUTHORIZATION=f"ApiKey {o.api_key_id}:{o.api_secret}").status_code == 404
+
+
+# ---------------- share links ----------------
+
+
+def test_share_links_lifecycle(acme, ready_video):
+    _, user = acme
+    api = auth(user)
+    base = f"/api/v1/videos/{ready_video.id}/share-links"
+
+    # Off by default: creating a link needs sharing turned on.
+    assert api.post(base, {"expires_in": 3600}, format="json").status_code == 409
+    r = api.patch(f"/api/v1/videos/{ready_video.id}", {"share_enabled": True}, format="json")
+    assert r.status_code == 200 and r.data["video"]["share_enabled"] is True
+
+    r = api.post(base, {"expires_in": 3600}, format="json")
+    assert r.status_code == 201
+    link = r.data["link"]
+    assert link["url"].startswith("https://play.test/embed/share/")
+    custom = (timezone.now() + timedelta(days=3)).isoformat()
+    assert api.post(base, {"expires_at": custom}, format="json").status_code == 201
+
+    # Validation: too short, too long, past, missing.
+    assert api.post(base, {"expires_in": 60}, format="json").status_code == 400
+    assert api.post(base, {"expires_in": 400 * 86400}, format="json").status_code == 400
+    assert api.post(base, {"expires_at": (timezone.now() - timedelta(hours=1)).isoformat()}, format="json").status_code == 400
+    assert api.post(base, {}, format="json").status_code == 400
+
+    r = api.get(base)
+    assert r.status_code == 200 and len(r.data["links"]) == 2 and r.data["share_enabled"] is True
+
+    assert api.delete(f"{base}/{link['id']}").status_code == 200
+    assert len(api.get(base).data["links"]) == 1
+
+    # Turning sharing off deletes every link.
+    api.patch(f"/api/v1/videos/{ready_video.id}", {"share_enabled": False}, format="json")
+    assert ShareLink.objects.filter(video=ready_video).count() == 0
+
+
+def test_share_links_only_for_public_videos(acme, ready_video):
+    _, user = acme
+    api = auth(user)
+    api.patch(f"/api/v1/videos/{ready_video.id}", {"share_enabled": True, "visibility": "private"}, format="json")
+    r = api.post(f"/api/v1/videos/{ready_video.id}/share-links", {"expires_in": 3600}, format="json")
+    assert r.status_code == 409
+
+
+def test_share_links_are_per_client(acme, other, ready_video):
+    ready_video.share_enabled = True
+    ready_video.save()
+    link = ShareLink.objects.create(video=ready_video, expires_at=timezone.now() + timedelta(hours=1))
+    api = auth(other[1])
+    base = f"/api/v1/videos/{ready_video.id}/share-links"
+    assert api.get(base).status_code == 404
+    assert api.post(base, {"expires_in": 3600}, format="json").status_code == 404
+    assert api.delete(f"{base}/{link.id}").status_code == 404
+    assert api.patch(f"/api/v1/videos/{ready_video.id}", {"share_enabled": False}, format="json").status_code == 404
+    assert ShareLink.objects.filter(id=link.id).exists()

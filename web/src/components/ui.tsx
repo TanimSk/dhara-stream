@@ -64,12 +64,13 @@ const sizes: Record<ButtonSize, string> = {
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "primary", size = "md", loading, icon, className, children, disabled, ...rest },
+  { variant = "primary", size = "md", loading, icon, className, children, disabled, type = "button", ...rest },
   ref,
 ) {
   return (
     <button
       ref={ref}
+      type={type}
       className={cx(
         "inline-flex items-center justify-center font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.98] select-none",
         variants[variant],
@@ -304,7 +305,7 @@ export function CodeBlock({ code, language }: { code: string; language?: string 
     <div className="relative rounded-2xl bg-[#1d1d1f] text-[#e8e8ea] overflow-hidden">
       <div className="flex items-center justify-between px-4 h-10 border-b border-white/8">
         <span className="text-[12px] text-white/50 font-medium">{language}</span>
-        <button onClick={() => copy(code)} className="text-[12px] text-white/60 hover:text-white flex items-center gap-1.5">
+        <button type="button" onClick={() => copy(code)} className="text-[12px] text-white/60 hover:text-white flex items-center gap-1.5">
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy"}
         </button>
@@ -324,6 +325,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { valu
       {tabs.map((t) => (
         <button
           key={t.value}
+          type="button"
           onClick={() => onChange(t.value)}
           className={cx(
             "h-8 px-4 rounded-full text-[13px] font-medium whitespace-nowrap transition-all",

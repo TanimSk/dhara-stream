@@ -14,14 +14,17 @@ from utils.shared import fail, ok, paginate
 from utils.tokens import sign_playback
 
 from . import hls
-from .models import Category, Video
+from .models import Category, ShareLink, Video
 from .serializers import (
     CategorySerializer,
     CompleteSerializer,
+    ShareLinkCreateSerializer,
+    ShareLinkSerializer,
     UploadUrlsSerializer,
     VideoCreateSerializer,
     VideoSerializer,
 )
+from .storage import apply_sizes, measure
 
 log = logging.getLogger("dhara")
 
@@ -232,6 +235,11 @@ class UploadCompleteView(UploadingMixin, APIView):
         video.size_bytes = d["size_bytes"] or (sizes[0] if video.source == Video.Source.MP4 else 0)
         video.has_thumbnail = d["has_thumbnail"]
         video.renditions, video.playlists = renditions, playlists
+        # Sizes come from the bucket itself (total and per quality), not from what the uploader claims.
+        try:
+            apply_sizes(video, *measure(video, r2))
+        except R2Error as exc:
+            log.warning("could not measure %s: %s", video.id, exc)
         video.status, video.ready_at = Video.Status.READY, timezone.now()
         video.save()
         return ok("Video is ready", video=VideoSerializer(video, context={"client": request.client, "r2": r2}).data)
@@ -265,3 +273,43 @@ class EmbedInfoView(APIView):
         )
         return ok(embed_url=base, preview_url=preview, iframe=iframe, private=video.is_private,
                   key_id=request.client.api_key_id)
+
+
+# ---------------- share links ----------------
+
+
+class ShareLinkListView(APIView):
+    """Direct links for a public video: they play anywhere (no domain lock) until they expire."""
+
+    permission_classes = [IsClientUser]
+
+    def get_video(self, request, pk):
+        return get_object_or_404(Video.objects.select_related("category"), pk=pk, client=request.client)
+
+    def get(self, request, pk):
+        video = self.get_video(request, pk)
+        links = video.share_links.filter(expires_at__gt=timezone.now())
+        return ok(share_enabled=video.share_enabled, links=ShareLinkSerializer(links, many=True).data)
+
+    def post(self, request, pk):
+        video = self.get_video(request, pk)
+        if video.status != Video.Status.READY:
+            return fail("The video isn't ready yet.", 409)
+        if video.is_private:
+            return fail("Share links are only for public videos.", 409)
+        if not video.share_enabled:
+            return fail("Turn on direct link sharing first.", 409)
+        s = ShareLinkCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        video.share_links.filter(expires_at__lte=timezone.now()).delete()  # tidy up
+        link = ShareLink.objects.create(video=video, expires_at=s.validated_data["expires_at"])
+        return ok("Link created", 201, link=ShareLinkSerializer(link).data)
+
+
+class ShareLinkDetailView(APIView):
+    permission_classes = [IsClientUser]
+
+    def delete(self, request, pk, link_id):
+        link = get_object_or_404(ShareLink, pk=link_id, video_id=pk, video__client=request.client)
+        link.delete()
+        return ok("Link revoked")

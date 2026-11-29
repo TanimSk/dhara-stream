@@ -2,6 +2,7 @@
 The playback gate (served on PLAYER_ORIGIN). Video bytes never pass through here:
 
   /embed/<video>?token&exp   checks domain + token, renders the player with a signed session
+  /embed/share/<code>        a share link: no domain lock, plays until the link expires or is revoked
   /v/<session>/master.m3u8   master playlist (built from the stored renditions)
   /v/<session>/<h>.m3u8      variant playlist; segment lines become presigned R2 URLs
   /v/<session>/key           the AES-128 key
@@ -15,11 +16,12 @@ from pathlib import Path
 
 from django.conf import settings
 from django.http import Http404, HttpResponse, HttpResponseRedirect
+from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_safe
 
 from library import hls
-from library.models import Video
+from library.models import ShareLink, Video
 from utils.domains import embed_allowed, frame_ancestors, requester_host
 from utils.r2 import R2
 from utils.tokens import make_session, read_session, verify_playback
@@ -103,8 +105,11 @@ def embed(request, video_id):
     ):
         return _message("This link has expired", "Reload the page you came from to get a fresh one.", 403, headers)
 
-    session = make_session(video.id, host)
-    r2 = R2.for_bucket(client.bucket)
+    return _start(request, video, make_session(video.id, host), headers)
+
+
+def _start(request, video, session, headers):
+    r2 = R2.for_bucket(video.client.bucket)
     poster = r2.presign_get_shared(f"{video.id}/thumb.jpg", settings.THUMBNAIL_URL_TTL) if video.has_thumbnail else ""
     target = "video.mp4" if video.source == Video.Source.MP4 else "master.m3u8"
     try:
@@ -112,6 +117,30 @@ def embed(request, video_id):
     except ValueError:
         start = 0
     return _player(video, f"/v/{session}/{target}", poster, request.GET.get("autoplay") == "1", start, headers)
+
+
+def _share_usable(link, video) -> bool:
+    return link.expires_at > timezone.now() and video.share_enabled and not video.is_private
+
+
+@require_safe
+@xframe_options_exempt  # a share link may be opened directly or embedded anywhere
+def share(request, code):
+    link = ShareLink.objects.select_related("video__category").filter(code=code).first()
+    headers = {"Cache-Control": NO_STORE, "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex"}
+    if link is None:
+        return _message("Link not found", "It may have been revoked. Ask the person who shared it for a new one.", 404, headers)
+    if link.expires_at <= timezone.now():
+        return _message("This link has expired", "Ask the person who shared it for a new one.", 410, headers)
+    if not _share_usable(link, link.video):
+        return _message("Sharing is turned off", "The publisher has stopped sharing this video.", 403, headers)
+    video, status = _load(link.video_id)
+    if status == 404:
+        return _message("Video not found", "It may have been moved or deleted.", 404, headers)
+    if status in (403, 503):
+        return _message("This video is unavailable", "Please try again later.", status, headers)
+    session = make_session(video.id, requester_host(request), share_id=link.id, until=link.expires_at.timestamp())
+    return _start(request, video, session, headers)
 
 
 def _session_video(request, session):
@@ -126,6 +155,11 @@ def _session_video(request, session):
     video, status = _load(data["v"])
     if status != 200:
         return None, HttpResponse("Unavailable", status=status if status != 404 else 404, content_type="text/plain")
+    if "s" in data:
+        # Opened from a share link: revoking it, turning sharing off or making the video private ends playback.
+        link = ShareLink.objects.filter(id=data["s"], video_id=video.id).first()
+        if link is None or not _share_usable(link, video):
+            return None, HttpResponse("Share link no longer valid", status=403, content_type="text/plain")
     return video, None
 
 

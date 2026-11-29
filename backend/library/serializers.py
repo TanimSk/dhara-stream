@@ -1,8 +1,14 @@
+from datetime import timedelta
+
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import serializers
 
 from .hls import CODECS_RE
-from .models import Category, Video
+from .models import Category, ShareLink, Video
+
+SHARE_MIN = timedelta(minutes=5)
+SHARE_MAX = timedelta(days=365)
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -33,6 +39,7 @@ class VideoSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
     effective_visibility = serializers.SerializerMethodField()
     qualities = serializers.SerializerMethodField()
+    rendition_info = serializers.SerializerMethodField()
     thumbnail_url = serializers.SerializerMethodField()
 
     class Meta:
@@ -40,12 +47,12 @@ class VideoSerializer(serializers.ModelSerializer):
         fields = [
             "id", "title", "description", "visibility", "effective_visibility", "category", "category_name",
             "status", "source", "uploaded_via", "original_filename", "duration", "width", "height",
-            "size_bytes", "qualities", "thumbnail_url", "created_at", "ready_at",
+            "size_bytes", "qualities", "rendition_info", "share_enabled", "thumbnail_url", "created_at", "ready_at",
         ]
         read_only_fields = [
             "id", "effective_visibility", "category_name", "status", "source", "uploaded_via",
-            "original_filename", "duration", "width", "height", "size_bytes", "qualities", "thumbnail_url",
-            "created_at", "ready_at",
+            "original_filename", "duration", "width", "height", "size_bytes", "qualities", "rendition_info",
+            "thumbnail_url", "created_at", "ready_at",
         ]
 
     def get_effective_visibility(self, obj):
@@ -53,6 +60,27 @@ class VideoSerializer(serializers.ModelSerializer):
 
     def get_qualities(self, obj):
         return sorted((r["height"] for r in obj.renditions or []), reverse=True)
+
+    def get_rendition_info(self, obj):
+        """Per quality: label, real pixel size, target bitrate and stored bytes (None if never measured)."""
+        out = [
+            {
+                "quality": r["height"],
+                "width": r.get("width", 0),
+                "height": r.get("pixel_height") or r["height"],
+                "bitrate": r.get("bandwidth", 0),
+                "bytes": r.get("bytes"),
+            }
+            for r in obj.renditions or []
+        ]
+        return sorted(out, key=lambda r: r["quality"], reverse=True)
+
+    def update(self, instance, validated_data):
+        video = super().update(instance, validated_data)
+        if "share_enabled" in validated_data and not video.share_enabled:
+            # Turning sharing off kills every link; turning it back on starts from a clean slate.
+            video.share_links.all().delete()
+        return video
 
     def get_thumbnail_url(self, obj):
         r2 = self.context.get("r2")
@@ -104,3 +132,36 @@ class CompleteSerializer(serializers.Serializer):
         if len(heights) != len(set(heights)):
             raise serializers.ValidationError("Each quality may appear once.")
         return value
+
+
+class ShareLinkSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ShareLink
+        fields = ["id", "url", "expires_at", "created_at"]
+
+    def get_url(self, obj):
+        return f"{settings.PLAYER_ORIGIN}/embed/share/{obj.code}"
+
+
+class ShareLinkCreateSerializer(serializers.Serializer):
+    """Either a preset lifetime in seconds or an exact moment (custom)."""
+
+    expires_in = serializers.IntegerField(required=False, min_value=int(SHARE_MIN.total_seconds()),
+                                          max_value=int(SHARE_MAX.total_seconds()))
+    expires_at = serializers.DateTimeField(required=False)
+
+    def validate(self, attrs):
+        now = timezone.now()
+        if "expires_in" in attrs:
+            at = now + timedelta(seconds=attrs["expires_in"])
+        elif "expires_at" in attrs:
+            at = attrs["expires_at"]
+            if at < now + SHARE_MIN:
+                raise serializers.ValidationError({"expires_at": "Pick a time at least 5 minutes from now."})
+            if at > now + SHARE_MAX:
+                raise serializers.ValidationError({"expires_at": "Links can last up to a year."})
+        else:
+            raise serializers.ValidationError("Choose when the link expires.")
+        return {"expires_at": at}
