@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import { DESKTOP_BUILDS, DESKTOP_VERSION, detectDesktopOS, type DesktopOS } from "../lib/downloads";
 import { Button, Logo, cx } from "../components/ui";
 import StreamCanvas from "../components/landing/StreamCanvas";
+import DownloadCanvas from "../components/landing/DownloadCanvas";
 import LaptopStory from "../components/landing/LaptopStory";
 import PlayerMock from "../components/landing/PlayerMock";
 import { CodeView, type Lang } from "../components/landing/Code";
@@ -454,9 +455,10 @@ function Download() {
   }, []);
   return (
     <section id="download" className="bg-black px-4 sm:px-6 py-24 scroll-mt-14">
-      <Reveal className="relative mx-auto max-w-6xl rounded-[32px] overflow-hidden ring-1 ring-white/[0.08] px-6 py-20 sm:py-28 text-center">
-        <img src={`${MEDIA}/light-trails.jpg`} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover scale-110 opacity-80" />
-        <div className="absolute inset-0 bg-[radial-gradient(60%_80%_at_50%_50%,rgba(0,0,0,0.82),rgba(0,0,0,0.45)_75%,rgba(0,0,0,0.2))]" />
+      <Reveal className="relative mx-auto max-w-6xl rounded-[32px] overflow-hidden bg-[#050404] ring-1 ring-white/[0.08] px-6 pt-20 pb-32 sm:pt-28 sm:pb-44 text-center">
+        <DownloadCanvas />
+        <div className="absolute inset-0 bg-[radial-gradient(48%_42%_at_50%_40%,rgba(5,4,4,0.85),rgba(5,4,4,0.4)_70%,transparent)]" />
+        <div className="absolute inset-0 rounded-[32px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" />
         <div className="relative">
           <h2 className="text-[40px] sm:text-[60px] leading-[1.02] font-semibold tracking-[-0.045em] text-white">Get the desktop app.</h2>
           <p className="mt-4 text-[16px] sm:text-[18px] text-white/65">Compress on your computer. Uploads keep going from the tray.</p>
