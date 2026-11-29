@@ -16,6 +16,7 @@ from utils.tokens import sign_playback
 from . import hls
 from .models import Category, ShareLink, Video
 from .serializers import (
+    BulkSerializer,
     CategorySerializer,
     CompleteSerializer,
     ShareLinkCreateSerializer,
@@ -288,7 +289,7 @@ class ShareLinkListView(APIView):
 
     def get(self, request, pk):
         video = self.get_video(request, pk)
-        links = video.share_links.filter(expires_at__gt=timezone.now())
+        links = video.share_links.filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
         return ok(share_enabled=video.share_enabled, links=ShareLinkSerializer(links, many=True).data)
 
     def post(self, request, pk):
@@ -313,3 +314,42 @@ class ShareLinkDetailView(APIView):
         link = get_object_or_404(ShareLink, pk=link_id, video_id=pk, video__client=request.client)
         link.delete()
         return ok("Link revoked")
+
+
+# ---------------- bulk ----------------
+
+
+class VideoBulkView(APIView):
+    """Act on several of the client's own videos at once: delete them, or move them into a category."""
+
+    permission_classes = [IsClientUser]
+
+    def post(self, request):
+        s = BulkSerializer(data=request.data, context={"client": request.client})
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        videos = list(Video.objects.filter(client=request.client, id__in=d["ids"]))
+        if len(videos) != len(set(d["ids"])):
+            return fail("Some of these videos don't exist.", 404)
+
+        if d["action"] == "move":
+            n = Video.objects.filter(id__in=[v.id for v in videos]).update(category=d["category"], updated_at=timezone.now())
+            where = f"to {d['category'].name}" if d["category"] else "out of their category"
+            return ok(f"Moved {n} video{'s' if n != 1 else ''} {where}", moved=n)
+
+        r2 = client_r2(request.client)
+        deleted, failed = [], []
+        for video in videos:
+            try:
+                if r2:
+                    r2.delete_prefix(video.prefix)
+            except R2Error as exc:
+                log.warning("bulk delete: storage error for %s: %s", video.id, exc)
+                failed.append(str(video.id))
+                continue
+            deleted.append(str(video.id))
+        Video.objects.filter(id__in=deleted).delete()
+        if failed:
+            return ok(f"Deleted {len(deleted)}; {len(failed)} couldn't be removed from storage. Try those again.",
+                      deleted=deleted, failed=failed)
+        return ok(f"Deleted {len(deleted)} video{'s' if len(deleted) != 1 else ''}", deleted=deleted, failed=[])

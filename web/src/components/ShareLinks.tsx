@@ -12,6 +12,7 @@ const PRESETS = [
   { id: "1d", label: "1 day", seconds: 86400 },
   { id: "7d", label: "7 days", seconds: 7 * 86400 },
   { id: "30d", label: "30 days", seconds: 30 * 86400 },
+  { id: "never", label: "Unlimited", seconds: 0 },
   { id: "custom", label: "Custom", seconds: 0 },
 ] as const;
 type PresetId = (typeof PRESETS)[number]["id"];
@@ -56,7 +57,8 @@ export default function ShareLinks({ video, savedPublic }: { video: Video; saved
   const create = useMutation({
     mutationFn: () => {
       const p = PRESETS.find((x) => x.id === preset)!;
-      const body = p.id === "custom" ? { expires_at: new Date(custom).toISOString() } : { expires_in: p.seconds };
+      const body =
+        p.id === "never" ? { never: true } : p.id === "custom" ? { expires_at: new Date(custom).toISOString() } : { expires_in: p.seconds };
       return post<{ link: ShareLink }>(`/videos/${video.id}/share-links`, body);
     },
     onSuccess: (d) => {
@@ -87,7 +89,7 @@ export default function ShareLinks({ video, savedPublic }: { video: Video; saved
           <div className="text-[13.5px] font-medium">Allow direct link sharing</div>
           <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-3">
             {canShare
-              ? "Anyone with a link can watch, on any website or straight in the browser, until it expires."
+              ? "Anyone with a link can watch, on any website or straight in the browser, until it expires or you revoke it."
               : video.status !== "ready"
                 ? "Available once the video is ready."
                 : "Save the video as public to share links."}
@@ -156,8 +158,8 @@ export default function ShareLinks({ video, savedPublic }: { video: Video; saved
                       <X className="size-4" />
                     </button>
                   </div>
-                  <div className="mt-0.5 text-[12px] text-ink-3" title={dateTime(l.expires_at)}>
-                    Expires {until(l.expires_at)} · {dateTime(l.expires_at)}
+                  <div className="mt-0.5 text-[12px] text-ink-3">
+                    {l.expires_at ? <>Expires {until(l.expires_at)} · {dateTime(l.expires_at)}</> : "Never expires · revoke it to stop it"}
                   </div>
                 </li>
               ))}

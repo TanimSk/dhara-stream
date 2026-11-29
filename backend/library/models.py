@@ -96,11 +96,11 @@ def new_share_code():
 
 
 class ShareLink(models.Model):
-    """A direct link to one video that bypasses the domain lock until `expires_at`. Delete to revoke."""
+    """A direct link to one video that bypasses the domain lock until `expires_at` (None: never). Delete to revoke."""
 
     video = models.ForeignKey(Video, on_delete=models.CASCADE, related_name="share_links")
     code = models.CharField(max_length=32, unique=True, default=new_share_code, editable=False)
-    expires_at = models.DateTimeField()
+    expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -109,3 +109,10 @@ class ShareLink(models.Model):
 
     def __str__(self):
         return f"{self.video_id} share {self.code[:4]}…"
+
+
+    @property
+    def is_live(self) -> bool:
+        from django.utils import timezone
+
+        return self.expires_at is None or self.expires_at > timezone.now()

@@ -21,11 +21,11 @@ interface EmbedInfo {
   key_id: string;
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
+function Fact({ label, value, title }: { label: string; value: React.ReactNode; title?: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5 border-t border-line text-[13.5px]">
-      <span className="text-ink-3">{label}</span>
-      <span className="text-right">{value}</span>
+    <div className="min-w-0">
+      <div className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-4">{label}</div>
+      <div className="mt-1 text-[14px] font-medium truncate" title={title}>{value}</div>
     </div>
   );
 }
@@ -35,10 +35,10 @@ function Qualities({ v }: { v: Video }) {
   const rows = v.rendition_info;
   const sum = rows.reduce((a, r) => a + (r.bytes ?? 0), 0);
   return (
-    <div className="py-3 text-[13.5px]">
+    <div className="text-[13.5px]">
       <div className="flex items-baseline justify-between gap-4">
-        <span className="text-ink-3">{v.source === "mp4" ? "File" : "Qualities"}</span>
-        <span className="tabular-nums"><span className="font-medium">{bytes(v.size_bytes)}</span> <span className="text-ink-3">total</span></span>
+        <span className="text-[13.5px] font-semibold">{v.source === "mp4" ? "Original file" : "Qualities"}</span>
+        <span className="tabular-nums"><span className="font-semibold">{bytes(v.size_bytes)}</span> <span className="text-ink-3">stored</span></span>
       </div>
       {v.source === "mp4" ? (
         <p className="mt-1 text-[12.5px] text-ink-3">Original quality (single MP4), {v.width}×{v.height}</p>
@@ -153,6 +153,20 @@ export default function VideoDetail() {
             </div>
           )}
 
+          <Card>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4 px-6 pt-5 pb-5">
+              <Fact label="Duration" value={duration(v.duration)} />
+              <Fact label="Source" value={v.width ? `${v.width}×${v.height}` : "-"} />
+              <Fact label="Protection" value={v.source === "hls" ? "AES-128 HLS" : "Signed MP4"} />
+              <Fact label="Uploaded from" value={v.uploaded_via === "desktop" ? "Desktop app" : "Web"} />
+              <Fact label="Added" value={date(v.created_at)} />
+              <Fact label="File" value={v.original_filename || "-"} title={v.original_filename} />
+            </div>
+            <div className="border-t border-line px-6 py-5">
+              <Qualities v={v} />
+            </div>
+          </Card>
+
           {embed && (
             <Card>
               <CardHeader
@@ -189,15 +203,6 @@ export default function VideoDetail() {
               {form.visibility === "public" && <ShareLinks video={v} savedPublic={v.effective_visibility === "public"} />}
               <div className="flex justify-end"><Button type="submit" disabled={!dirty || !form.title.trim()} loading={save.isPending}>Save changes</Button></div>
             </form>
-          </Card>
-          <Card className="px-6 py-3">
-            <Qualities v={v} />
-            <Row label="Duration" value={duration(v.duration)} />
-            <Row label="Source" value={v.width ? `${v.width}×${v.height}` : "-"} />
-            <Row label="Protection" value={v.source === "hls" ? "AES-128 encrypted HLS" : "Signed MP4 link"} />
-            <Row label="Uploaded from" value={v.uploaded_via === "desktop" ? "Desktop app" : "Web"} />
-            <Row label="File" value={<span className="truncate max-w-[180px] inline-block align-bottom">{v.original_filename || "-"}</span>} />
-            <Row label="Added" value={date(v.created_at)} />
           </Card>
         </div>
       </div>

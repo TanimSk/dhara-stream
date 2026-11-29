@@ -146,14 +146,17 @@ class ShareLinkSerializer(serializers.ModelSerializer):
 
 
 class ShareLinkCreateSerializer(serializers.Serializer):
-    """Either a preset lifetime in seconds or an exact moment (custom)."""
+    """A preset lifetime in seconds, an exact moment (custom), or never (unlimited)."""
 
+    never = serializers.BooleanField(required=False, default=False)
     expires_in = serializers.IntegerField(required=False, min_value=int(SHARE_MIN.total_seconds()),
                                           max_value=int(SHARE_MAX.total_seconds()))
     expires_at = serializers.DateTimeField(required=False)
 
     def validate(self, attrs):
         now = timezone.now()
+        if attrs.get("never"):
+            return {"expires_at": None}
         if "expires_in" in attrs:
             at = now + timedelta(seconds=attrs["expires_in"])
         elif "expires_at" in attrs:
@@ -165,3 +168,14 @@ class ShareLinkCreateSerializer(serializers.Serializer):
         else:
             raise serializers.ValidationError("Choose when the link expires.")
         return {"expires_at": at}
+
+
+class BulkSerializer(serializers.Serializer):
+    ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=100)
+    action = serializers.ChoiceField(choices=["delete", "move"])
+    category = CategoryField(allow_null=True, required=False)
+
+    def validate(self, attrs):
+        if attrs["action"] == "move" and "category" not in attrs:
+            raise serializers.ValidationError({"category": "Choose a category (or none)."})
+        return attrs

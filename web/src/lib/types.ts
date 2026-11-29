@@ -55,7 +55,7 @@ export interface RenditionInfo {
 export interface ShareLink {
   id: number;
   url: string;
-  expires_at: string;
+  expires_at: string | null; // null: never expires
   created_at: string;
 }
 

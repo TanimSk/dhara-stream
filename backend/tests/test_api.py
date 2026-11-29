@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from library.models import ShareLink
+from library.models import ShareLink, Video
 import time
 
 import pytest
@@ -270,3 +270,51 @@ def test_share_links_are_per_client(acme, other, ready_video):
     assert api.delete(f"{base}/{link.id}").status_code == 404
     assert api.patch(f"/api/v1/videos/{ready_video.id}", {"share_enabled": False}, format="json").status_code == 404
     assert ShareLink.objects.filter(id=link.id).exists()
+
+
+def test_unlimited_share_link(acme, ready_video):
+    _, user = acme
+    api = auth(user)
+    api.patch(f"/api/v1/videos/{ready_video.id}", {"share_enabled": True}, format="json")
+    r = api.post(f"/api/v1/videos/{ready_video.id}/share-links", {"never": True}, format="json")
+    assert r.status_code == 201 and r.data["link"]["expires_at"] is None
+    assert len(api.get(f"/api/v1/videos/{ready_video.id}/share-links").data["links"]) == 1
+
+
+# ---------------- bulk ----------------
+
+
+def make_videos(client, n):
+    return [Video.objects.create(client=client, title=f"V{i}", status=Video.Status.READY) for i in range(n)]
+
+
+def test_bulk_move_and_delete(acme, no_r2_network):
+    client, user = acme
+    api = auth(user)
+    vids = make_videos(client, 3)
+    cat = api.post("/api/v1/categories", {"name": "Physics"}, format="json").data["category"]
+    ids = [str(v.id) for v in vids[:2]]
+
+    r = api.post("/api/v1/videos/bulk", {"ids": ids, "action": "move", "category": cat["id"]}, format="json")
+    assert r.status_code == 200 and r.data["moved"] == 2
+    assert Video.objects.filter(category_id=cat["id"]).count() == 2
+    r = api.post("/api/v1/videos/bulk", {"ids": ids, "action": "move", "category": None}, format="json")
+    assert r.status_code == 200 and Video.objects.filter(category_id=cat["id"]).count() == 0
+    assert api.post("/api/v1/videos/bulk", {"ids": ids, "action": "move"}, format="json").status_code == 400
+
+    r = api.post("/api/v1/videos/bulk", {"ids": ids, "action": "delete"}, format="json")
+    assert r.status_code == 200 and sorted(r.data["deleted"]) == sorted(ids)
+    assert list(Video.objects.filter(client=client)) == [vids[2]]
+
+
+def test_bulk_is_per_client(acme, other, no_r2_network):
+    client, _ = acme
+    mine = make_videos(client, 1)[0]
+    theirs_cat = auth(other[1]).post("/api/v1/categories", {"name": "Theirs"}, format="json").data["category"]
+    api = auth(other[1])
+    # Someone else's video id: refused, nothing changes.
+    assert api.post("/api/v1/videos/bulk", {"ids": [str(mine.id)], "action": "delete"}, format="json").status_code == 404
+    assert Video.objects.filter(id=mine.id).exists()
+    # Someone else's category: refused.
+    r = auth(acme[1]).post("/api/v1/videos/bulk", {"ids": [str(mine.id)], "action": "move", "category": theirs_cat["id"]}, format="json")
+    assert r.status_code == 400

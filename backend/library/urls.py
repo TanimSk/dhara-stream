@@ -6,6 +6,7 @@ urlpatterns = [
     path("categories", views.CategoryListView.as_view()),
     path("categories/<int:pk>", views.CategoryDetailView.as_view()),
     path("videos", views.VideoListView.as_view()),
+    path("videos/bulk", views.VideoBulkView.as_view()),
     path("videos/<uuid:pk>", views.VideoDetailView.as_view()),
     path("videos/<uuid:pk>/upload-key", views.UploadKeyView.as_view()),
     path("videos/<uuid:pk>/upload-urls", views.UploadUrlsView.as_view()),

@@ -191,3 +191,13 @@ def test_share_session_expires_with_the_link(ready_video):
     assert read_session(s) is None
     s = make_session(ready_video.id, None, share_id=1, until=time.time() + 60)
     assert read_session(s)["s"] == 1
+
+
+def test_unlimited_share_link_plays(ready_video):
+    ready_video.share_enabled = True
+    ready_video.save()
+    link = ShareLink.objects.create(video=ready_video, expires_at=None)
+    r = open_share(link)
+    assert r.status_code == 200
+    s = session_from(r)
+    assert HttpClient().get(f"/v/{s}/key", HTTP_REFERER="https://play.test/").status_code == 200

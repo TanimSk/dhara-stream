@@ -16,7 +16,6 @@ from pathlib import Path
 
 from django.conf import settings
 from django.http import Http404, HttpResponse, HttpResponseRedirect
-from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_safe
 
@@ -120,7 +119,7 @@ def _start(request, video, session, headers):
 
 
 def _share_usable(link, video) -> bool:
-    return link.expires_at > timezone.now() and video.share_enabled and not video.is_private
+    return link.is_live and video.share_enabled and not video.is_private
 
 
 @require_safe
@@ -130,7 +129,7 @@ def share(request, code):
     headers = {"Cache-Control": NO_STORE, "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex"}
     if link is None:
         return _message("Link not found", "It may have been revoked. Ask the person who shared it for a new one.", 404, headers)
-    if link.expires_at <= timezone.now():
+    if not link.is_live:
         return _message("This link has expired", "Ask the person who shared it for a new one.", 410, headers)
     if not _share_usable(link, link.video):
         return _message("Sharing is turned off", "The publisher has stopped sharing this video.", 403, headers)
@@ -139,7 +138,8 @@ def share(request, code):
         return _message("Video not found", "It may have been moved or deleted.", 404, headers)
     if status in (403, 503):
         return _message("This video is unavailable", "Please try again later.", status, headers)
-    session = make_session(video.id, requester_host(request), share_id=link.id, until=link.expires_at.timestamp())
+    until = link.expires_at.timestamp() if link.expires_at else None  # None: an unlimited link
+    session = make_session(video.id, requester_host(request), share_id=link.id, until=until)
     return _start(request, video, session, headers)
 
 

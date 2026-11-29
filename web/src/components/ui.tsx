@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -446,5 +447,87 @@ export function Avatar({ name, src, size = 32 }: { name: string; src?: string; s
     <span className="inline-flex items-center justify-center rounded-full bg-sunken border border-line text-ink-2 font-semibold" style={{ width: size, height: size, fontSize: size * 0.36 }}>
       {initials || "?"}
     </span>
+  );
+}
+
+// ---------- Menu ----------
+
+export interface MenuItem {
+  label: ReactNode;
+  icon?: ReactNode;
+  onSelect: () => void;
+  danger?: boolean;
+  separator?: boolean; // draw a line above this item
+}
+
+/** A small dropdown: a trigger button and a list of actions. Closes on outside click, Escape or select. */
+export function Menu({ items, trigger, label = "Options", align = "right", className }: {
+  items: MenuItem[]; trigger: ReactNode; label?: string; align?: "left" | "right"; className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className={cx("relative", className)}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
+        className={cx(
+          "size-8 rounded-full flex items-center justify-center text-ink-3 hover:text-ink hover:bg-sunken transition-colors",
+          open && "bg-sunken text-ink",
+        )}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className={cx(
+            "absolute z-30 mt-1 min-w-[200px] rounded-2xl bg-surface border border-line shadow-card p-1.5 animate-fade-up",
+            align === "right" ? "right-0" : "left-0",
+          )}
+        >
+          {items.map((it, i) => (
+            <div key={i}>
+              {it.separator && <div className="my-1 h-px bg-line" />}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setOpen(false);
+                  it.onSelect();
+                }}
+                className={cx(
+                  "w-full flex items-center gap-2.5 h-9 px-3 rounded-xl text-[13.5px] text-left transition-colors",
+                  it.danger ? "text-bad hover:bg-bad-soft" : "text-ink hover:bg-sunken",
+                )}
+              >
+                {it.icon && <span className={cx("shrink-0 [&>svg]:size-4", it.danger ? "text-bad" : "text-ink-3")}>{it.icon}</span>}
+                {it.label}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

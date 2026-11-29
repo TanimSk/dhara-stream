@@ -48,7 +48,7 @@ admits the player and dashboard origins.
   `aes_key` (encrypted), thumbnail flag, `share_enabled`. Each rendition records its stored `bytes`,
   measured from a bucket listing when the upload completes (`manage.py measure_sizes` backfills).
   - A video is **private** when it or its category is private.
-- `ShareLink`: video, random `code`, `expires_at` (5 min … 1 year). Deleting it revokes it.
+- `ShareLink`: video, random `code`, `expires_at` (5 min … 1 year, or null for never). Deleting it revokes it.
 
 ## R2 layout (per client bucket)
 ```
@@ -117,7 +117,7 @@ Alternatively, call `POST /api/v1/playback-token` with `Authorization: ApiKey <k
 | anyone | `POST auth/login {email,password,device:"web"|"desktop"}`, `POST auth/refresh`, `POST auth/logout` |
 | signed in | `GET auth/me`, `POST auth/password` |
 | master | `GET admin/overview`, `GET/POST admin/clients`, `GET/PATCH/DELETE admin/clients/<id>`, `POST admin/clients/<id>/provision`, `PUT admin/clients/<id>/bucket`, `POST admin/clients/<id>/reset-password` |
-| client | `GET/PATCH account`, `GET account/api-key`, `POST account/api-key/rotate`, `GET/POST categories`, `PATCH/DELETE categories/<id>`, `GET/POST videos`, `GET/PATCH/DELETE videos/<id>`, `GET videos/<id>/upload-key`, `POST videos/<id>/upload-urls`, `POST videos/<id>/complete`, `POST videos/<id>/fail`, `GET videos/<id>/embed`, `GET/POST videos/<id>/share-links`, `DELETE videos/<id>/share-links/<id>` |
+| client | `GET/PATCH account`, `GET account/api-key`, `POST account/api-key/rotate`, `GET/POST categories`, `PATCH/DELETE categories/<id>`, `GET/POST videos`, `POST videos/bulk {ids, action: delete|move, category}`, `GET/PATCH/DELETE videos/<id>`, `GET videos/<id>/upload-key`, `POST videos/<id>/upload-urls`, `POST videos/<id>/complete`, `POST videos/<id>/fail`, `GET videos/<id>/embed`, `GET/POST videos/<id>/share-links`, `DELETE videos/<id>/share-links/<id>` |
 | API key | `POST playback-token` |
 
 Web auth keeps the refresh token in an httpOnly SameSite=Strict cookie on `/api/v1/auth/`, and the
