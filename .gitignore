@@ -14,3 +14,4 @@ backend/staticfiles/
 web/public/ffmpeg/
 desktop/renderer/
 desktop/config.json
+desktop/vendor/
