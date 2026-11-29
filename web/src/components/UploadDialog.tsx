@@ -79,7 +79,13 @@ export default function UploadDialog({ open, onClose, defaultCategory }: { open:
       description={
         desktop
           ? "Each video is compressed on this computer into the qualities you pick, encrypted, then uploaded straight to your storage."
-          : "Web uploads keep the original quality (no compression). Use the desktop app to create several qualities."
+          : (
+            <>
+              Web uploads keep the original quality (no compression). Use the{" "}
+              <a href="/#download" target="_blank" rel="noopener" className="font-medium text-ink underline underline-offset-2">desktop app</a>{" "}
+              to create several qualities.
+            </>
+          )
       }
       footer={
         <>

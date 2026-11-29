@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, FolderClosed, Globe2, HardDrive, KeyRound, Lock, MonitorDown, Plus, ShieldCheck, UserX } from "lucide-react";
+import { ArrowRight, Check, Download as DownloadIcon, FolderClosed, Globe2, HardDrive, KeyRound, Laptop, Lock, Monitor, MonitorDown, Plus, ShieldCheck, UserX } from "lucide-react";
 
 import { useAuth } from "../lib/auth";
+import { DESKTOP_BUILDS, DESKTOP_VERSION, detectDesktopOS, type DesktopOS } from "../lib/downloads";
 import { Button, Logo, cx } from "../components/ui";
 import StreamCanvas from "../components/landing/StreamCanvas";
 import LaptopStory from "../components/landing/LaptopStory";
@@ -68,6 +69,7 @@ function Nav() {
           <a href="#speed" className="hover:text-white transition-colors">Speed</a>
           <a href="#privacy" className="hover:text-white transition-colors">Privacy</a>
           <a href="#developers" className="hover:text-white transition-colors">Developers</a>
+          <a href="#download" className="hover:text-white transition-colors">Download</a>
           <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
         </nav>
         <div className="flex items-center gap-1.5">
@@ -425,6 +427,94 @@ function Developers() {
   );
 }
 
+// ---------- Download ----------
+
+const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+
+function Download() {
+  const [os, setOs] = useState<DesktopOS | null>(null);
+  useEffect(() => {
+    detectDesktopOS().then(setOs);
+  }, []);
+  const mine = DESKTOP_BUILDS.find((b) => b.os === os);
+  return (
+    <section id="download" className="bg-black px-4 sm:px-6 py-24 sm:py-36 scroll-mt-14">
+      <div className="mx-auto max-w-6xl">
+        <Reveal className="max-w-3xl">
+          <p className="text-[15px] font-semibold text-[#ffb36b]">Desktop app</p>
+          <h2 className="mt-3 text-[40px] sm:text-[64px] leading-[1.02] font-semibold tracking-[-0.045em] text-white">Compress at home.</h2>
+          <p className="mt-5 text-[17px] sm:text-[19px] text-white/60 leading-relaxed">
+            The dhara app turns each video into every quality you pick on your own computer, using its graphics chip when it can, then uploads several pieces at once. Close the window and it keeps working from the tray.
+          </p>
+          {mine && (
+            <a href={mine.url} download className="inline-block mt-9 group">
+              <Button size="lg" variant="secondary" className="!bg-white !text-[#1d1d1f] !border-white">
+                <DownloadIcon className="size-4" /> Download for {mine.label.replace("macOS · ", "Mac · ")}
+              </Button>
+            </a>
+          )}
+          <p className={cx("text-[13px] text-white/40", mine ? "mt-3" : "mt-6")}>Version {DESKTOP_VERSION} · Free for every dhara account</p>
+        </Reveal>
+
+        <Reveal delay={100} className="mt-14 grid gap-3 sm:grid-cols-3">
+          {DESKTOP_BUILDS.map((b) => {
+            const Icon = b.os === "windows" ? Monitor : Laptop;
+            const recommended = b.os === os;
+            return (
+              <a
+                key={b.os}
+                href={b.url}
+                download
+                className={cx(
+                  "group rounded-[20px] bg-[#0d0d0f] p-5 flex flex-col transition-colors",
+                  recommended ? "ring-1 ring-[#ffb36b]/50" : "ring-1 ring-white/[0.08] hover:ring-white/20",
+                )}
+              >
+                <div className="flex items-center justify-between">
+                  <Icon className="size-5 text-[#ffb36b]" strokeWidth={1.7} />
+                  {recommended && <span className="rounded-full bg-[#ffb36b]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#ffb36b]">Your computer</span>}
+                </div>
+                <div className="mt-4 text-[15px] font-semibold text-white">{b.label}</div>
+                <div className="mt-1 text-[13px] text-white/45">{b.detail}</div>
+                <div className="mt-6 flex items-center justify-between text-[13px]">
+                  <span className="font-mono text-white/40">{b.os === "windows" ? ".exe" : ".dmg"} · {mb(b.bytes)}</span>
+                  <span className="flex items-center gap-1.5 font-medium text-white/80 group-hover:text-white">
+                    Download <DownloadIcon className="size-3.5" />
+                  </span>
+                </div>
+              </a>
+            );
+          })}
+        </Reveal>
+
+        <Reveal delay={160} className="mt-6 grid gap-3 sm:grid-cols-2 text-[13.5px] leading-relaxed text-white/50">
+          <div className="rounded-[20px] ring-1 ring-white/[0.08] p-5">
+            <div className="mb-1 font-medium text-white/80">First open on a Mac</div>
+            Drag dhara into Applications. If macOS says it can't check the app, open System Settings → Privacy &amp; Security and choose Open Anyway. You only do this once.
+          </div>
+          <div className="rounded-[20px] ring-1 ring-white/[0.08] p-5">
+            <div className="mb-1 font-medium text-white/80">First open on Windows</div>
+            If SmartScreen shows "Windows protected your PC", choose More info → Run anyway. The installer lets you pick where dhara goes.
+          </div>
+        </Reveal>
+
+        <Reveal delay={200}>
+          <details className="mt-6 group [&_summary::-webkit-details-marker]:hidden">
+            <summary className="cursor-pointer list-none text-[13px] text-white/40 hover:text-white/70">SHA-256 checksums</summary>
+            <div className="mt-3 space-y-1.5 font-mono text-[11.5px] text-white/45 break-all">
+              {DESKTOP_BUILDS.map((b) => (
+                <div key={b.os}>
+                  <span className="text-white/70">{b.url.split("/").pop()}</span> {b.sha256}
+                </div>
+              ))}
+            </div>
+          </details>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 // ---------- FAQ ----------
 
 function Faq() {
@@ -476,6 +566,11 @@ function Cta() {
 
 export default function Landing() {
   useDarkTheme();
+  // Deep links like /#download: the section only exists after the first render.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+  }, []);
   return (
     <div className="min-h-dvh bg-black text-white overflow-x-clip">
       <Nav />
@@ -486,6 +581,7 @@ export default function Landing() {
       <Player />
       <Privacy />
       <Developers />
+      <Download />
       <Faq />
       <Cta />
       <footer className="bg-black border-t border-white/[0.07]">
