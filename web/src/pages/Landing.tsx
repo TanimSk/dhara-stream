@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, Download as DownloadIcon, FolderClosed, Globe2, HardDrive, KeyRound, Laptop, Lock, Monitor, MonitorDown, Plus, ShieldCheck, UserX } from "lucide-react";
+import { ArrowRight, Check, FolderClosed, Globe2, HardDrive, KeyRound, Lock, MonitorDown, Plus, ShieldCheck, UserX } from "lucide-react";
 
 import { useAuth } from "../lib/auth";
 import { DESKTOP_BUILDS, DESKTOP_VERSION, detectDesktopOS, type DesktopOS } from "../lib/downloads";
@@ -429,88 +429,60 @@ function Developers() {
 
 // ---------- Download ----------
 
-const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+function AppleLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
+      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
+    </svg>
+  );
+}
+
+function WindowsLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
+      <path d="M1 1h10.5v10.5H1zM12.5 1H23v10.5H12.5zM1 12.5h10.5V23H1zM12.5 12.5H23V23H12.5z" />
+    </svg>
+  );
+}
+
+const BUILD_LABEL: Record<DesktopOS, string> = { "mac-arm64": "Mac · Apple Silicon", "mac-x64": "Mac · Intel", windows: "Windows" };
 
 function Download() {
   const [os, setOs] = useState<DesktopOS | null>(null);
   useEffect(() => {
     detectDesktopOS().then(setOs);
   }, []);
-  const mine = DESKTOP_BUILDS.find((b) => b.os === os);
   return (
-    <section id="download" className="bg-black px-4 sm:px-6 py-24 sm:py-36 scroll-mt-14">
-      <div className="mx-auto max-w-6xl">
-        <Reveal className="max-w-3xl">
-          <p className="text-[15px] font-semibold text-[#ffb36b]">Desktop app</p>
-          <h2 className="mt-3 text-[40px] sm:text-[64px] leading-[1.02] font-semibold tracking-[-0.045em] text-white">Compress at home.</h2>
-          <p className="mt-5 text-[17px] sm:text-[19px] text-white/60 leading-relaxed">
-            The dhara app turns each video into every quality you pick on your own computer, using its graphics chip when it can, then uploads several pieces at once. Close the window and it keeps working from the tray.
-          </p>
-          {mine && (
-            <a href={mine.url} download className="inline-block mt-9 group">
-              <Button size="lg" variant="secondary" className="!bg-white !text-[#1d1d1f] !border-white">
-                <DownloadIcon className="size-4" /> Download for {mine.label.replace("macOS · ", "Mac · ")}
-              </Button>
-            </a>
-          )}
-          <p className={cx("text-[13px] text-white/40", mine ? "mt-3" : "mt-6")}>Version {DESKTOP_VERSION} · Free for every dhara account</p>
-        </Reveal>
-
-        <Reveal delay={100} className="mt-14 grid gap-3 sm:grid-cols-3">
-          {DESKTOP_BUILDS.map((b) => {
-            const Icon = b.os === "windows" ? Monitor : Laptop;
-            const recommended = b.os === os;
-            return (
-              <a
-                key={b.os}
-                href={b.url}
-                download
-                className={cx(
-                  "group rounded-[20px] bg-[#0d0d0f] p-5 flex flex-col transition-colors",
-                  recommended ? "ring-1 ring-[#ffb36b]/50" : "ring-1 ring-white/[0.08] hover:ring-white/20",
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <Icon className="size-5 text-[#ffb36b]" strokeWidth={1.7} />
-                  {recommended && <span className="rounded-full bg-[#ffb36b]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#ffb36b]">Your computer</span>}
-                </div>
-                <div className="mt-4 text-[15px] font-semibold text-white">{b.label}</div>
-                <div className="mt-1 text-[13px] text-white/45">{b.detail}</div>
-                <div className="mt-6 flex items-center justify-between text-[13px]">
-                  <span className="font-mono text-white/40">{b.os === "windows" ? ".exe" : ".dmg"} · {mb(b.bytes)}</span>
-                  <span className="flex items-center gap-1.5 font-medium text-white/80 group-hover:text-white">
-                    Download <DownloadIcon className="size-3.5" />
-                  </span>
-                </div>
-              </a>
-            );
-          })}
-        </Reveal>
-
-        <Reveal delay={160} className="mt-6 grid gap-3 sm:grid-cols-2 text-[13.5px] leading-relaxed text-white/50">
-          <div className="rounded-[20px] ring-1 ring-white/[0.08] p-5">
-            <div className="mb-1 font-medium text-white/80">First open on a Mac</div>
-            Drag dhara into Applications. If macOS says it can't check the app, open System Settings → Privacy &amp; Security and choose Open Anyway. You only do this once.
+    <section id="download" className="bg-black px-4 sm:px-6 py-24 scroll-mt-14">
+      <Reveal className="relative mx-auto max-w-6xl rounded-[32px] overflow-hidden ring-1 ring-white/[0.08] px-6 py-20 sm:py-28 text-center">
+        <img src={`${MEDIA}/light-trails.jpg`} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover scale-110 opacity-80" />
+        <div className="absolute inset-0 bg-[radial-gradient(60%_80%_at_50%_50%,rgba(0,0,0,0.82),rgba(0,0,0,0.45)_75%,rgba(0,0,0,0.2))]" />
+        <div className="relative">
+          <h2 className="text-[40px] sm:text-[60px] leading-[1.02] font-semibold tracking-[-0.045em] text-white">Get the desktop app.</h2>
+          <p className="mt-4 text-[16px] sm:text-[18px] text-white/65">Compress on your computer. Uploads keep going from the tray.</p>
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
+            {DESKTOP_BUILDS.map((b) => {
+              const OsLogo = b.os === "windows" ? WindowsLogo : AppleLogo;
+              const primary = b.os === os;
+              return (
+                <a
+                  key={b.os}
+                  href={b.url}
+                  download
+                  className={cx(
+                    "inline-flex items-center gap-2.5 h-12 pl-5 pr-6 rounded-full text-[15px] font-medium transition-colors",
+                    primary ? "bg-white text-[#1d1d1f] hover:bg-white/90" : "bg-white/[0.08] text-white ring-1 ring-white/15 backdrop-blur-xl hover:bg-white/[0.14]",
+                  )}
+                >
+                  <OsLogo className="size-[18px] -mt-px" />
+                  {BUILD_LABEL[b.os]}
+                </a>
+              );
+            })}
           </div>
-          <div className="rounded-[20px] ring-1 ring-white/[0.08] p-5">
-            <div className="mb-1 font-medium text-white/80">First open on Windows</div>
-            If SmartScreen shows "Windows protected your PC", choose More info → Run anyway. The installer lets you pick where dhara goes.
-          </div>
-        </Reveal>
-
-        <Reveal delay={200}>
-          <details className="mt-6 group [&_summary::-webkit-details-marker]:hidden">
-            <summary className="cursor-pointer list-none text-[13px] text-white/40 hover:text-white/70">SHA-256 checksums</summary>
-            <div className="mt-3 space-y-1.5 font-mono text-[11.5px] text-white/45 break-all">
-              {DESKTOP_BUILDS.map((b) => (
-                <div key={b.os}>
-                  <span className="text-white/70">{b.url.split("/").pop()}</span> {b.sha256}
-                </div>
-              ))}
-            </div>
-          </details>
-        </Reveal>
-      </div>
+          <p className="mt-6 text-[12.5px] text-white/40">Version {DESKTOP_VERSION}</p>
+        </div>
+      </Reveal>
     </section>
   );
 }
