@@ -1,7 +1,7 @@
 // Desktop app releases. Bump VERSION and the files after uploading a new build
 // (desktop: `npm run dist:win` / `npm run dist:mac`, then copy release/* to the downloads folder).
 
-export const DESKTOP_VERSION = "1.0.1";
+export const DESKTOP_VERSION = "1.0.2";
 const BASE = "https://transfer.2devs.net/uploads/dhara";
 
 export type DesktopOS = "mac-arm64" | "mac-x64" | "windows";
@@ -21,24 +21,24 @@ export const DESKTOP_BUILDS: DesktopBuild[] = [
     label: "macOS · Apple Silicon",
     detail: "M1, M2, M3, M4 · macOS 11+",
     url: `${BASE}/dhara-${DESKTOP_VERSION}-arm64.dmg`,
-    bytes: 131970522,
-    sha256: "d1d2077426f0844afd77ead668f7fc25a370b530325da3be2b2e7fce970bc01c",
+    bytes: 131983136,
+    sha256: "cb122e89a11a365f0230b3a987dc8a997a5131e7d2a926c71a78dee2bfc151fc",
   },
   {
     os: "mac-x64",
     label: "macOS · Intel",
     detail: "Intel Macs · macOS 11+",
     url: `${BASE}/dhara-${DESKTOP_VERSION}-x64.dmg`,
-    bytes: 138866918,
-    sha256: "7529cc186214a8d66567686e4f47a5bbc05d06bdffec943f05685666f5e8eb06",
+    bytes: 138878300,
+    sha256: "d5d68e87cdf05a472ca8c4c15558ee60128e80f9916dd9bb7ce579698261219f",
   },
   {
     os: "windows",
     label: "Windows",
     detail: "Windows 10 and 11 · 64-bit",
     url: `${BASE}/dhara-Setup-${DESKTOP_VERSION}.exe`,
-    bytes: 118412890,
-    sha256: "32fb1536d60db1386195db228bebf7479c7935d4eecf1a08084c27773d494a6a",
+    bytes: 118413341,
+    sha256: "180898c8095300eb919d3a4346c8607bb03539d5a6a525205b083b88cc9df6be",
   },
 ];
 

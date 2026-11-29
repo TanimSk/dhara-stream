@@ -6,7 +6,7 @@ import { ArrowLeft, CalendarDays, Clock3, FileVideo, Globe, Lock, MonitorDown, S
 import ShareLinks from "../../components/ShareLinks";
 import { StatusBadge, Thumb, VisibilityBadge } from "../../components/VideoBits";
 import {
-  Badge, Button, Card, CardHeader, CodeBlock, ConfirmModal, CopyField, Field, Input, LoadingBlock, Select, Tabs, Textarea, cx, useToast,
+  Badge, Button, Card, CardHeader, CodeBlock, ConfirmModal, CopyField, Field, Input, LoadingBlock, ProgressRing, Select, Tabs, Textarea, cx, useToast,
 } from "../../components/ui";
 import { useCategories, useVideo } from "../../hooks/queries";
 import { del, get, patch } from "../../lib/api";
@@ -40,7 +40,6 @@ function Chip({ icon, children, title, className }: { icon: React.ReactNode; chi
 function MediaInfo({ v }: { v: Video }) {
   const rows = v.rendition_info;
   const sum = rows.reduce((a, r) => a + (r.bytes ?? 0), 0);
-  const max = Math.max(1, ...rows.map((r) => r.bytes ?? 0));
   return (
     <div className="p-5 space-y-4">
       <div className="flex flex-wrap gap-1.5">
@@ -72,22 +71,19 @@ function MediaInfo({ v }: { v: Video }) {
             {rows.map((r) => {
               const pct = sum && r.bytes != null ? Math.round((100 * r.bytes) / sum) : null;
               return (
-                <li key={r.quality} className="grid grid-cols-[60px_1fr_auto] items-center gap-3 py-2 border-t border-line/70 first:border-t-0">
-                  <span className="inline-flex justify-center h-7 items-center rounded-full bg-surface border border-line text-[12.5px] font-semibold tabular-nums">
+                <li key={r.quality} className="flex items-center gap-3 py-2 border-t border-line/70 first:border-t-0">
+                  <span className="inline-flex justify-center w-[60px] h-7 items-center rounded-full bg-surface border border-line text-[12.5px] font-semibold tabular-nums">
                     {r.quality >= 2160 ? "4K" : `${r.quality}p`}
                   </span>
-                  <div className="min-w-0">
-                    <div className="text-[12px] text-ink-3 tabular-nums truncate">
-                      {r.width}×{r.height} <span className="text-ink-4">·</span> {bitrate(r.bitrate)}
-                    </div>
-                    <div className="mt-1.5 h-1.5 rounded-full bg-line/80 overflow-hidden">
-                      <div className="h-full rounded-full bg-ink/75" style={{ width: `${r.bytes != null ? Math.max(3, (100 * r.bytes) / max) : 0}%` }} />
-                    </div>
+                  <div className="flex-1 min-w-0 text-[12px] text-ink-3 tabular-nums truncate">
+                    {r.width}×{r.height} <span className="text-ink-4">·</span> {bitrate(r.bitrate)}
                   </div>
-                  <div className="text-right tabular-nums leading-tight">
-                    <div className="text-[13px] font-semibold">{r.bytes == null ? "-" : bytes(r.bytes)}</div>
-                    {pct != null && rows.length > 1 && <div className="text-[11px] text-ink-4">{pct}%</div>}
-                  </div>
+                  <span className="text-[13px] font-semibold tabular-nums">{r.bytes == null ? "-" : bytes(r.bytes)}</span>
+                  {pct != null && rows.length > 1 && (
+                    <ProgressRing value={pct} size={38} stroke={3} label={`${pct}% of stored size`}>
+                      <span className="text-[10px] font-semibold tabular-nums">{pct}%</span>
+                    </ProgressRing>
+                  )}
                 </li>
               );
             })}

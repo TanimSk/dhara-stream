@@ -531,3 +531,33 @@ export function Menu({ items, trigger, label = "Options", align = "right", class
     </div>
   );
 }
+
+// ---------- ProgressRing ----------
+
+/** An outlined circular progress indicator; `value` is 0–100. Children render in the middle. */
+export function ProgressRing({ value, size = 36, stroke = 3, className, children, label }: {
+  value: number; size?: number; stroke?: number; className?: string; children?: ReactNode; label?: string;
+}) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(100, value));
+  return (
+    <span className={cx("relative inline-flex shrink-0 items-center justify-center", className)} style={{ width: size, height: size }} role="img" aria-label={label ?? `${Math.round(v)}%`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-line" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - v / 100)}
+          className="stroke-ink transition-[stroke-dashoffset] duration-700 ease-out"
+        />
+      </svg>
+      {children != null && <span className="absolute inset-0 flex items-center justify-center">{children}</span>}
+    </span>
+  );
+}
