@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
-import { FileVideo, Lock, MonitorDown, Trash2, UploadCloud, Globe2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, FileVideo, Lock, MonitorDown, Trash2, UploadCloud, Globe2 } from "lucide-react";
 
+import DesktopPromo, { markPromoSeen, promoSeen } from "./DesktopPromo";
 import { useCategories } from "../hooks/queries";
 import { desktop } from "../lib/desktop";
 import { bytes } from "../lib/format";
@@ -29,6 +30,15 @@ export default function UploadDialog({ open, onClose, defaultCategory }: { open:
   const [heights, setHeights] = useState<number[]>(DEFAULT_QUALITIES);
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Web only: the first time, pitch the desktop app before the upload form.
+  const [promo, setPromo] = useState(false);
+  useEffect(() => {
+    if (open) setPromo(!desktop && !promoSeen());
+  }, [open]);
+  const leavePromo = () => {
+    markPromoSeen();
+    setPromo(false);
+  };
 
   const addFiles = (list: File[]) => {
     const vids = list.filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|mkv|webm|m4v|avi)$/i.test(f.name));
@@ -51,6 +61,7 @@ export default function UploadDialog({ open, onClose, defaultCategory }: { open:
   };
 
   const close = () => {
+    if (promo) markPromoSeen();
     setFiles([]);
     onClose();
   };
@@ -70,6 +81,27 @@ export default function UploadDialog({ open, onClose, defaultCategory }: { open:
     close();
   };
 
+  if (promo) {
+    return (
+      <Modal
+        open={open}
+        onClose={close}
+        width="max-w-2xl"
+        title="Upload videos"
+        footer={
+          <>
+            <span className="mr-auto self-center text-[12.5px] text-ink-3 hidden sm:block">Already have it? Open dhara on your computer.</span>
+            <Button variant="secondary" onClick={leavePromo}>
+              Continue with web anyway <ArrowRight className="size-4" />
+            </Button>
+          </>
+        }
+      >
+        <DesktopPromo onDownload={markPromoSeen} />
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open={open}
@@ -82,7 +114,7 @@ export default function UploadDialog({ open, onClose, defaultCategory }: { open:
           : (
             <>
               Web uploads keep the original quality (no compression). Use the{" "}
-              <a href="/#download" target="_blank" rel="noopener" className="font-medium text-ink underline underline-offset-2">desktop app</a>{" "}
+              <button type="button" onClick={() => setPromo(true)} className="font-medium text-ink underline underline-offset-2">desktop app</button>{" "}
               to create several qualities.
             </>
           )
