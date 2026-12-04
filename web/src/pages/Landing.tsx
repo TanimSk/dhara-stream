@@ -3,8 +3,11 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check, FolderClosed, Globe2, HardDrive, KeyRound, Lock, MonitorDown, Plus, ShieldCheck, UserX } from "lucide-react";
 
 import { useAuth } from "../lib/auth";
+import { DESKTOP_BUILDS, DESKTOP_VERSION, detectDesktopOS, type DesktopOS } from "../lib/downloads";
+import { AppleLogo, WindowsLogo } from "../components/OsLogos";
 import { Button, Logo, cx } from "../components/ui";
 import StreamCanvas from "../components/landing/StreamCanvas";
+import DownloadCanvas from "../components/landing/DownloadCanvas";
 import LaptopStory from "../components/landing/LaptopStory";
 import PlayerMock from "../components/landing/PlayerMock";
 import { CodeView, type Lang } from "../components/landing/Code";
@@ -68,6 +71,7 @@ function Nav() {
           <a href="#speed" className="hover:text-white transition-colors">Speed</a>
           <a href="#privacy" className="hover:text-white transition-colors">Privacy</a>
           <a href="#developers" className="hover:text-white transition-colors">Developers</a>
+          <a href="#download" className="hover:text-white transition-colors">Download</a>
           <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
         </nav>
         <div className="flex items-center gap-1.5">
@@ -425,6 +429,51 @@ function Developers() {
   );
 }
 
+// ---------- Download ----------
+
+const BUILD_LABEL: Record<DesktopOS, string> = { "mac-arm64": "Mac · Apple Silicon", "mac-x64": "Mac · Intel", windows: "Windows" };
+
+function Download() {
+  const [os, setOs] = useState<DesktopOS | null>(null);
+  useEffect(() => {
+    detectDesktopOS().then(setOs);
+  }, []);
+  return (
+    <section id="download" className="bg-black px-4 sm:px-6 py-24 scroll-mt-14">
+      <Reveal className="relative mx-auto max-w-6xl rounded-[32px] overflow-hidden bg-[#050404] ring-1 ring-white/[0.08] px-6 pt-20 pb-32 sm:pt-28 sm:pb-44 text-center">
+        <DownloadCanvas />
+        <div className="absolute inset-0 bg-[radial-gradient(48%_42%_at_50%_40%,rgba(5,4,4,0.85),rgba(5,4,4,0.4)_70%,transparent)]" />
+        <div className="absolute inset-0 rounded-[32px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" />
+        <div className="relative">
+          <h2 className="text-[40px] sm:text-[60px] leading-[1.02] font-semibold tracking-[-0.045em] text-white">Get the desktop app.</h2>
+          <p className="mt-4 text-[16px] sm:text-[18px] text-white/65">Compress on your computer. Uploads keep going from the tray.</p>
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
+            {DESKTOP_BUILDS.map((b) => {
+              const OsLogo = b.os === "windows" ? WindowsLogo : AppleLogo;
+              const primary = b.os === os;
+              return (
+                <a
+                  key={b.os}
+                  href={b.url}
+                  download
+                  className={cx(
+                    "inline-flex items-center gap-2.5 h-12 pl-5 pr-6 rounded-full text-[15px] font-medium transition-colors",
+                    primary ? "bg-white text-[#1d1d1f] hover:bg-white/90" : "bg-white/[0.08] text-white ring-1 ring-white/15 backdrop-blur-xl hover:bg-white/[0.14]",
+                  )}
+                >
+                  <OsLogo className="size-[18px] -mt-px" />
+                  {BUILD_LABEL[b.os]}
+                </a>
+              );
+            })}
+          </div>
+          <p className="mt-6 text-[12.5px] text-white/40">Version {DESKTOP_VERSION}</p>
+        </div>
+      </Reveal>
+    </section>
+  );
+}
+
 // ---------- FAQ ----------
 
 function Faq() {
@@ -476,6 +525,11 @@ function Cta() {
 
 export default function Landing() {
   useDarkTheme();
+  // Deep links like /#download: the section only exists after the first render.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+  }, []);
   return (
     <div className="min-h-dvh bg-black text-white overflow-x-clip">
       <Nav />
@@ -486,6 +540,7 @@ export default function Landing() {
       <Player />
       <Privacy />
       <Developers />
+      <Download />
       <Faq />
       <Cta />
       <footer className="bg-black border-t border-white/[0.07]">

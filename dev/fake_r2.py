@@ -160,7 +160,9 @@ class Handler(BaseHTTPRequestHandler):
         root = ET.Element("ListBucketResult", xmlns=NS)
         ET.SubElement(root, "IsTruncated").text = "false"
         for k in keys:
-            ET.SubElement(ET.SubElement(root, "Contents"), "Key").text = k
+            c = ET.SubElement(root, "Contents")
+            ET.SubElement(c, "Key").text = k
+            ET.SubElement(c, "Size").text = str((base / k).stat().st_size)
         self._send(200, ET.tostring(root, xml_declaration=True, encoding="UTF-8"))
 
     def do_POST(self):

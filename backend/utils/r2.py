@@ -87,7 +87,8 @@ class R2:
         if r.status_code not in (200, 201):
             raise R2Error(f"PUT {key} returned {r.status_code}")
 
-    def list_keys(self, prefix: str):
+    def list_objects(self, prefix: str):
+        """Yield (key, size_bytes) for every object under `prefix`."""
         token = None
         while True:
             q = {"list-type": "2", "prefix": prefix, "max-keys": "1000"}
@@ -98,10 +99,14 @@ class R2:
                 raise R2Error(f"LIST {prefix} returned {r.status_code}")
             root = ET.fromstring(r.content)
             for c in root.iter(f"{S3NS}Contents"):
-                yield c.find(f"{S3NS}Key").text
+                yield c.find(f"{S3NS}Key").text, int(c.findtext(f"{S3NS}Size") or 0)
             if (root.findtext(f"{S3NS}IsTruncated") or "false") != "true":
                 return
             token = root.findtext(f"{S3NS}NextContinuationToken")
+
+    def list_keys(self, prefix: str):
+        for key, _size in self.list_objects(prefix):
+            yield key
 
     def delete_prefix(self, prefix: str) -> int:
         """Delete every object under `prefix` (batches of 1000). Returns the count."""

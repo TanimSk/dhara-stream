@@ -44,6 +44,21 @@ export interface Category {
   created_at: string;
 }
 
+export interface RenditionInfo {
+  quality: number; // label, e.g. 1080
+  width: number;
+  height: number; // real pixel height
+  bitrate: number; // target bits per second
+  bytes: number | null; // stored size; null if never measured
+}
+
+export interface ShareLink {
+  id: number;
+  url: string;
+  expires_at: string | null; // null: never expires
+  created_at: string;
+}
+
 export interface Video {
   id: string;
   title: string;
@@ -61,6 +76,8 @@ export interface Video {
   height: number;
   size_bytes: number;
   qualities: number[];
+  rendition_info: RenditionInfo[];
+  share_enabled: boolean;
   thumbnail_url: string | null;
   created_at: string;
   ready_at: string | null;

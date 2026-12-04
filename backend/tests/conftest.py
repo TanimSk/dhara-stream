@@ -78,3 +78,16 @@ def no_r2_network(monkeypatch):
 
     monkeypatch.setattr(R2, "head", lambda self, key: 1234)
     monkeypatch.setattr(R2, "delete_prefix", lambda self, prefix: 0)
+    monkeypatch.setattr(R2, "list_objects", lambda self, prefix: iter(fake_listing(prefix)))
+
+
+def fake_listing(prefix):
+    """What a bucket holds for an HLS upload with 720p and 480p (MP4 uploads only use thumb + video)."""
+    return [
+        (f"{prefix}thumb.jpg", 1_000),
+        (f"{prefix}720p/index.m3u8", 500),
+        (f"{prefix}720p/seg_00000.ts", 3_000_000),
+        (f"{prefix}720p/seg_00001.ts", 2_000_000),
+        (f"{prefix}480p/index.m3u8", 400),
+        (f"{prefix}480p/seg_00000.ts", 900_000),
+    ]
