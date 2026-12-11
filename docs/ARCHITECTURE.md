@@ -45,8 +45,10 @@ admits the player and dashboard origins.
 - `Category`: name, visibility.
 - `Video` (UUID): title, category, visibility, status (`uploading` | `ready` | `failed`), source
   (`hls` | `mp4`), renditions, validated variant playlists (stored in Postgres, not fetched from R2),
-  `aes_key` (encrypted), thumbnail flag.
+  `aes_key` (encrypted), thumbnail flag, `share_enabled`. Each rendition records its stored `bytes`,
+  measured from a bucket listing when the upload completes (`manage.py measure_sizes` backfills).
   - A video is **private** when it or its category is private.
+- `ShareLink`: video, random `code`, `expires_at` (5 min … 1 year, or null for never). Deleting it revokes it.
 
 ## R2 layout (per client bucket)
 ```
@@ -91,6 +93,13 @@ hls.js ─> R2 presigned segment     encrypted bytes, straight from Cloudflare
 - Suspending a client stops new embeds and every live session's playlist/key requests immediately.
 - The MP4 fallback `/v/S/video.mp4` returns a 302 to a presigned GET.
 
+### Share links
+`PLAYER/embed/share/<code>` plays a **public** video with sharing turned on anywhere: typed into the
+address bar or embedded on any site, with no domain check or token. Its session also carries
+`{s: link id, x: link expiry}`, and every playlist/key request re-checks the link. So expiry,
+revoking the link, turning sharing off or making the video private all end playback right away.
+Turning sharing off deletes the video's links.
+
 ### Client integration (on the client's server)
 ```js
 // Node
@@ -108,7 +117,7 @@ Alternatively, call `POST /api/v1/playback-token` with `Authorization: ApiKey <k
 | anyone | `POST auth/login {email,password,device:"web"|"desktop"}`, `POST auth/refresh`, `POST auth/logout` |
 | signed in | `GET auth/me`, `POST auth/password` |
 | master | `GET admin/overview`, `GET/POST admin/clients`, `GET/PATCH/DELETE admin/clients/<id>`, `POST admin/clients/<id>/provision`, `PUT admin/clients/<id>/bucket`, `POST admin/clients/<id>/reset-password` |
-| client | `GET/PATCH account`, `GET account/api-key`, `POST account/api-key/rotate`, `GET/POST categories`, `PATCH/DELETE categories/<id>`, `GET/POST videos`, `GET/PATCH/DELETE videos/<id>`, `GET videos/<id>/upload-key`, `POST videos/<id>/upload-urls`, `POST videos/<id>/complete`, `POST videos/<id>/fail`, `GET videos/<id>/embed` |
+| client | `GET/PATCH account`, `GET account/api-key`, `POST account/api-key/rotate`, `GET/POST categories`, `PATCH/DELETE categories/<id>`, `GET/POST videos`, `POST videos/bulk {ids, action: delete|move, category}`, `GET/PATCH/DELETE videos/<id>`, `GET videos/<id>/upload-key`, `POST videos/<id>/upload-urls`, `POST videos/<id>/complete`, `POST videos/<id>/fail`, `GET videos/<id>/embed`, `GET/POST videos/<id>/share-links`, `DELETE videos/<id>/share-links/<id>` |
 | API key | `POST playback-token` |
 
 Web auth keeps the refresh token in an httpOnly SameSite=Strict cookie on `/api/v1/auth/`, and the

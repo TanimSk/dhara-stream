@@ -4,7 +4,11 @@ import time
 import pytest
 from django.test import Client as HttpClient
 
-from library.models import Category, Video
+from datetime import timedelta
+
+from django.utils import timezone
+
+from library.models import Category, ShareLink, Video
 from utils.tokens import sign_playback
 
 pytestmark = pytest.mark.django_db
@@ -125,3 +129,75 @@ def test_mp4_redirects_to_presigned_url(ready_video):
     sess = re.search(r'"hls": "/v/([^/]+)/video\.mp4"', r.content.decode()).group(1)
     red = HttpClient().get(f"/v/{sess}/video.mp4")
     assert red.status_code == 302 and f"/{ready_video.id}/video.mp4?" in red["Location"]
+
+
+# ---------------- share links ----------------
+
+
+def shared(video, hours=1):
+    video.share_enabled = True
+    video.save()
+    return ShareLink.objects.create(video=video, expires_at=timezone.now() + timedelta(hours=hours))
+
+
+def open_share(link, referer=None):
+    headers = {"HTTP_REFERER": referer} if referer else {}
+    return HttpClient().get(f"/embed/share/{link.code}", **headers)
+
+
+def test_share_link_plays_anywhere(ready_video):
+    link = shared(ready_video)
+    for referer in (None, "https://random-blog.example/post"):  # typed into the address bar, or embedded elsewhere
+        r = open_share(link, referer)
+        assert r.status_code == 200, referer
+        assert "frame-ancestors" not in r.get("Content-Security-Policy", "")
+        s = session_from(r)
+        assert HttpClient().get(f"/v/{s}/master.m3u8", HTTP_REFERER="https://play.test/").status_code == 200
+    # The regular embed URL is still domain-locked.
+    assert embed(ready_video, referer="https://random-blog.example/post").status_code == 403
+
+
+def test_share_link_states(ready_video):
+    link = shared(ready_video)
+    assert HttpClient().get("/embed/share/doesnotexist123").status_code == 404
+    link.expires_at = timezone.now() - timedelta(minutes=1)
+    link.save()
+    assert open_share(link).status_code == 410
+
+    link = shared(ready_video)
+    ready_video.visibility = "private"
+    ready_video.save()
+    assert open_share(link).status_code == 403  # private pauses share links
+    ready_video.visibility = "public"
+    ready_video.share_enabled = False
+    ready_video.save()
+    assert open_share(link).status_code == 403
+
+
+def test_share_session_ends_with_the_link(ready_video):
+    link = shared(ready_video)
+    s = session_from(open_share(link))
+    ok_ref = {"HTTP_REFERER": "https://play.test/"}
+    assert HttpClient().get(f"/v/{s}/key", **ok_ref).status_code == 200
+    link.delete()  # revoked mid-playback
+    assert HttpClient().get(f"/v/{s}/key", **ok_ref).status_code == 403
+    assert HttpClient().get(f"/v/{s}/720.m3u8", **ok_ref).status_code == 403
+
+
+def test_share_session_expires_with_the_link(ready_video):
+    from utils.tokens import make_session, read_session
+
+    s = make_session(ready_video.id, None, share_id=1, until=time.time() - 1)
+    assert read_session(s) is None
+    s = make_session(ready_video.id, None, share_id=1, until=time.time() + 60)
+    assert read_session(s)["s"] == 1
+
+
+def test_unlimited_share_link_plays(ready_video):
+    ready_video.share_enabled = True
+    ready_video.save()
+    link = ShareLink.objects.create(video=ready_video, expires_at=None)
+    r = open_share(link)
+    assert r.status_code == 200
+    s = session_from(r)
+    assert HttpClient().get(f"/v/{s}/key", HTTP_REFERER="https://play.test/").status_code == 200

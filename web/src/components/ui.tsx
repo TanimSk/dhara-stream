@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -64,12 +65,13 @@ const sizes: Record<ButtonSize, string> = {
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "primary", size = "md", loading, icon, className, children, disabled, ...rest },
+  { variant = "primary", size = "md", loading, icon, className, children, disabled, type = "button", ...rest },
   ref,
 ) {
   return (
     <button
       ref={ref}
+      type={type}
       className={cx(
         "inline-flex items-center justify-center font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.98] select-none",
         variants[variant],
@@ -304,7 +306,7 @@ export function CodeBlock({ code, language }: { code: string; language?: string 
     <div className="relative rounded-2xl bg-[#1d1d1f] text-[#e8e8ea] overflow-hidden">
       <div className="flex items-center justify-between px-4 h-10 border-b border-white/8">
         <span className="text-[12px] text-white/50 font-medium">{language}</span>
-        <button onClick={() => copy(code)} className="text-[12px] text-white/60 hover:text-white flex items-center gap-1.5">
+        <button type="button" onClick={() => copy(code)} className="text-[12px] text-white/60 hover:text-white flex items-center gap-1.5">
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy"}
         </button>
@@ -324,6 +326,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { valu
       {tabs.map((t) => (
         <button
           key={t.value}
+          type="button"
           onClick={() => onChange(t.value)}
           className={cx(
             "h-8 px-4 rounded-full text-[13px] font-medium whitespace-nowrap transition-all",
@@ -443,6 +446,118 @@ export function Avatar({ name, src, size = 32 }: { name: string; src?: string; s
   return (
     <span className="inline-flex items-center justify-center rounded-full bg-sunken border border-line text-ink-2 font-semibold" style={{ width: size, height: size, fontSize: size * 0.36 }}>
       {initials || "?"}
+    </span>
+  );
+}
+
+// ---------- Menu ----------
+
+export interface MenuItem {
+  label: ReactNode;
+  icon?: ReactNode;
+  onSelect: () => void;
+  danger?: boolean;
+  separator?: boolean; // draw a line above this item
+}
+
+/** A small dropdown: a trigger button and a list of actions. Closes on outside click, Escape or select. */
+export function Menu({ items, trigger, label = "Options", align = "right", className }: {
+  items: MenuItem[]; trigger: ReactNode; label?: string; align?: "left" | "right"; className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className={cx("relative", className)}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
+        className={cx(
+          "size-8 rounded-full flex items-center justify-center text-ink-3 hover:text-ink hover:bg-sunken transition-colors",
+          open && "bg-sunken text-ink",
+        )}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className={cx(
+            "absolute z-30 mt-1 min-w-[200px] rounded-2xl bg-surface border border-line shadow-card p-1.5 animate-fade-up",
+            align === "right" ? "right-0" : "left-0",
+          )}
+        >
+          {items.map((it, i) => (
+            <div key={i}>
+              {it.separator && <div className="my-1 h-px bg-line" />}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setOpen(false);
+                  it.onSelect();
+                }}
+                className={cx(
+                  "w-full flex items-center gap-2.5 h-9 px-3 rounded-xl text-[13.5px] text-left transition-colors",
+                  it.danger ? "text-bad hover:bg-bad-soft" : "text-ink hover:bg-sunken",
+                )}
+              >
+                {it.icon && <span className={cx("shrink-0 [&>svg]:size-4", it.danger ? "text-bad" : "text-ink-3")}>{it.icon}</span>}
+                {it.label}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- ProgressRing ----------
+
+/** An outlined circular progress indicator; `value` is 0–100. Children render in the middle. */
+export function ProgressRing({ value, size = 36, stroke = 3, className, children, label }: {
+  value: number; size?: number; stroke?: number; className?: string; children?: ReactNode; label?: string;
+}) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(100, value));
+  return (
+    <span className={cx("relative inline-flex shrink-0 items-center justify-center", className)} style={{ width: size, height: size }} role="img" aria-label={label ?? `${Math.round(v)}%`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-line" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - v / 100)}
+          className="stroke-ink transition-[stroke-dashoffset] duration-700 ease-out"
+        />
+      </svg>
+      {children != null && <span className="absolute inset-0 flex items-center justify-center">{children}</span>}
     </span>
   );
 }

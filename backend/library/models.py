@@ -66,6 +66,8 @@ class Video(models.Model):
     playlists = models.JSONField(default=dict, blank=True)
     # AES-128 content key (hex). Only the gate's key endpoint serves it.
     aes_key = EncryptedTextField(default=new_aes_key)
+    # Public videos only: share links (ShareLink) play anywhere, without the domain lock, until they expire.
+    share_enabled = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -87,3 +89,30 @@ class Video(models.Model):
     @property
     def prefix(self):
         return f"{self.id}/"
+
+
+def new_share_code():
+    return secrets.token_urlsafe(12)  # 16 url-safe chars, 96 bits
+
+
+class ShareLink(models.Model):
+    """A direct link to one video that bypasses the domain lock until `expires_at` (None: never). Delete to revoke."""
+
+    video = models.ForeignKey(Video, on_delete=models.CASCADE, related_name="share_links")
+    code = models.CharField(max_length=32, unique=True, default=new_share_code, editable=False)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["video", "expires_at"])]
+
+    def __str__(self):
+        return f"{self.video_id} share {self.code[:4]}…"
+
+
+    @property
+    def is_live(self) -> bool:
+        from django.utils import timezone
+
+        return self.expires_at is None or self.expires_at > timezone.now()

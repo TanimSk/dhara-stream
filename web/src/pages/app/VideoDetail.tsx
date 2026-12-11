@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Lock, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, Clock3, FileVideo, Globe, Lock, MonitorDown, Scan, ShieldCheck, Trash2 } from "lucide-react";
 
+import ShareLinks from "../../components/ShareLinks";
 import { StatusBadge, Thumb, VisibilityBadge } from "../../components/VideoBits";
 import {
-  Badge, Button, Card, CardHeader, CodeBlock, ConfirmModal, CopyField, Field, Input, LoadingBlock, Select, Tabs, Textarea, useToast,
+  Badge, Button, Card, CardHeader, CodeBlock, ConfirmModal, CopyField, Field, Input, LoadingBlock, ProgressRing, Select, Tabs, Textarea, cx, useToast,
 } from "../../components/ui";
 import { useCategories, useVideo } from "../../hooks/queries";
 import { del, get, patch } from "../../lib/api";
-import { bytes, date, duration } from "../../lib/format";
-import type { Visibility } from "../../lib/types";
+import { bitrate, bytes, date, duration } from "../../lib/format";
+import type { Video, Visibility } from "../../lib/types";
 
 interface EmbedInfo {
   embed_url: string;
@@ -20,11 +21,75 @@ interface EmbedInfo {
   key_id: string;
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
+function Chip({ icon, children, title, className }: { icon: React.ReactNode; children: React.ReactNode; title?: string; className?: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5 border-t border-line first:border-t-0 text-[13.5px]">
-      <span className="text-ink-3">{label}</span>
-      <span className="text-right">{value}</span>
+    <span
+      title={title}
+      className={cx(
+        "inline-flex items-center gap-1.5 h-8 pl-2.5 pr-3 rounded-full bg-sunken border border-line/70 text-[12.5px] font-medium text-ink-2 min-w-0",
+        className,
+      )}
+    >
+      <span className="shrink-0 text-ink-3 [&>svg]:size-3.5">{icon}</span>
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+/** Facts as capsules, then one compact row per quality with its share of the stored size. */
+function MediaInfo({ v }: { v: Video }) {
+  const rows = v.rendition_info;
+  const sum = rows.reduce((a, r) => a + (r.bytes ?? 0), 0);
+  return (
+    <div className="p-5 space-y-4">
+      <div className="flex flex-wrap gap-1.5">
+        <Chip icon={<Clock3 />} title="Duration">{duration(v.duration)}</Chip>
+        {v.width > 0 && <Chip icon={<Scan />} title="Source resolution">{v.width}×{v.height}</Chip>}
+        <Chip icon={<ShieldCheck />} title="Protection">{v.source === "hls" ? "AES-128 HLS" : "Signed MP4"}</Chip>
+        <Chip icon={v.uploaded_via === "desktop" ? <MonitorDown /> : <Globe />} title="Uploaded from">
+          {v.uploaded_via === "desktop" ? "Desktop app" : "Web upload"}
+        </Chip>
+        <Chip icon={<CalendarDays />} title="Added">{date(v.created_at)}</Chip>
+        {v.original_filename && (
+          <Chip icon={<FileVideo />} title={v.original_filename} className="max-w-full">{v.original_filename}</Chip>
+        )}
+      </div>
+
+      <div className="rounded-2xl bg-sunken/50 border border-line/70 px-4 py-3.5">
+        <div className="flex items-center justify-between gap-3 mb-1">
+          <span className="text-[13px] font-semibold">{v.source === "mp4" ? "Original file" : "Qualities"}</span>
+          <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-ink text-canvas text-[12px] font-medium tabular-nums">
+            {bytes(v.size_bytes)}
+          </span>
+        </div>
+        {v.source === "mp4" ? (
+          <p className="text-[12.5px] text-ink-3">Kept at original quality as a single MP4.</p>
+        ) : !rows.length ? (
+          <p className="text-[12.5px] text-ink-3">-</p>
+        ) : (
+          <ul>
+            {rows.map((r) => {
+              const pct = sum && r.bytes != null ? Math.round((100 * r.bytes) / sum) : null;
+              return (
+                <li key={r.quality} className="flex items-center gap-3 py-2 border-t border-line/70 first:border-t-0">
+                  <span className="inline-flex justify-center w-[60px] h-7 items-center rounded-full bg-surface border border-line text-[12.5px] font-semibold tabular-nums">
+                    {r.quality >= 2160 ? "4K" : `${r.quality}p`}
+                  </span>
+                  <div className="flex-1 min-w-0 text-[12px] text-ink-3 tabular-nums truncate">
+                    {r.width}×{r.height} <span className="text-ink-4">·</span> {bitrate(r.bitrate)}
+                  </div>
+                  <span className="text-[13px] font-semibold tabular-nums">{r.bytes == null ? "-" : bytes(r.bytes)}</span>
+                  {pct != null && rows.length > 1 && (
+                    <ProgressRing value={pct} size={38} stroke={3} label={`${pct}% of stored size`}>
+                      <span className="text-[10px] font-semibold tabular-nums">{pct}%</span>
+                    </ProgressRing>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
@@ -103,6 +168,10 @@ export default function VideoDetail() {
             </div>
           )}
 
+          <Card>
+            <MediaInfo v={v} />
+          </Card>
+
           {embed && (
             <Card>
               <CardHeader
@@ -121,7 +190,7 @@ export default function VideoDetail() {
           )}
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           <Card>
             <CardHeader title="Details" />
             <form className="px-6 pb-6 space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -136,18 +205,9 @@ export default function VideoDetail() {
               <Field label="Visibility" hint={v.visibility === "public" && v.effective_visibility === "private" ? "Private because its category is private." : undefined}>
                 <Tabs value={form.visibility} onChange={(x) => setForm({ ...form, visibility: x })} tabs={[{ value: "public", label: "Public" }, { value: "private", label: "Private" }]} />
               </Field>
+              {form.visibility === "public" && <ShareLinks video={v} savedPublic={v.effective_visibility === "public"} />}
               <div className="flex justify-end"><Button type="submit" disabled={!dirty || !form.title.trim()} loading={save.isPending}>Save changes</Button></div>
             </form>
-          </Card>
-          <Card className="px-6 py-3">
-            <Row label="Qualities" value={v.qualities.length ? v.qualities.map((q) => `${q}p`).join(" · ") : v.source === "mp4" ? "Original (MP4)" : "-"} />
-            <Row label="Duration" value={duration(v.duration)} />
-            <Row label="Resolution" value={v.width ? `${v.width}×${v.height}` : "-"} />
-            <Row label="Size" value={bytes(v.size_bytes)} />
-            <Row label="Protection" value={v.source === "hls" ? "AES-128 encrypted HLS" : "Signed MP4 link"} />
-            <Row label="Uploaded from" value={v.uploaded_via === "desktop" ? "Desktop app" : "Web"} />
-            <Row label="File" value={<span className="truncate max-w-[180px] inline-block align-bottom">{v.original_filename || "-"}</span>} />
-            <Row label="Added" value={date(v.created_at)} />
           </Card>
         </div>
       </div>

@@ -1,10 +1,27 @@
-// electron-builder afterPack: stamp icon + version info into the Windows exe with resedit
-// (pure JS), instead of rcedit under Wine, which doesn't run on Apple Silicon build machines.
+// electron-builder afterPack.
+// Windows: stamp icon + version info into the exe with resedit (pure JS), instead of rcedit under
+//   Wine, which doesn't run on Apple Silicon build machines.
+// macOS: without a Developer ID certificate, re-sign the bundle ad-hoc. Packaging edits the app
+//   (Info.plist, asar), which breaks Electron's original signature, and Apple Silicon refuses to
+//   launch code with a broken signature ("dhara is damaged").
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
 exports.default = async function afterPack(context) {
-  if (context.electronPlatformName !== "win32") return;
+  if (context.electronPlatformName === "darwin") return adhocSign(context);
+  if (context.electronPlatformName === "win32") return stampWindowsExe(context);
+};
+
+function adhocSign(context) {
+  if (process.env.CSC_NAME || process.env.CSC_LINK) return; // a real identity is configured: electron-builder signs
+  const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
+  execFileSync("codesign", ["--force", "--deep", "--sign", "-", app], { stdio: "inherit" });
+  execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "inherit" });
+  console.log(`  • ad-hoc signed ${path.basename(app)}`);
+}
+
+async function stampWindowsExe(context) {
   const ResEdit = await import("resedit");
   const { appInfo } = context.packager;
   const exePath = path.join(context.appOutDir, `${appInfo.productFilename}.exe`);
@@ -36,4 +53,4 @@ exports.default = async function afterPack(context) {
   res.outputResource(exe);
   fs.writeFileSync(exePath, Buffer.from(exe.generate()));
   console.log(`  • stamped icon + version into ${path.basename(exePath)}`);
-};
+}
