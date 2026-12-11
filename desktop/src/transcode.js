@@ -9,11 +9,19 @@ const { ffmpeg, ffprobe } = require("./binaries");
 const QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240];
 const VIDEO_KBPS = { 2160: 14000, 1440: 8000, 1080: 4500, 720: 2500, 480: 1100, 360: 700, 240: 400 };
 const AUDIO_KBPS = 128;
+const GOP_SECONDS = 2; // a full frame this often, so seeking and quality changes are quick
 
 function run(bin, args) {
   return new Promise((resolve, reject) => {
     execFile(bin, args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout)));
   });
+}
+
+/** "30000/1001" -> 29.97; null when missing or absurd. */
+function frameRate(text) {
+  const [n, d = 1] = String(text || "").split("/").map(Number);
+  const fps = n / d;
+  return fps >= 1 && fps <= 240 ? fps : null;
 }
 
 async function probe(file) {
@@ -28,6 +36,7 @@ async function probe(file) {
     duration: Number(out.format.duration || v.duration || 0),
     width,
     height,
+    fps: frameRate(v.avg_frame_rate) || frameRate(v.r_frame_rate) || 30,
     videoCodec: v.codec_name,
     audioCodec: a ? a.codec_name : null,
   };
@@ -48,8 +57,9 @@ async function detectEncoder() {
   const candidates = process.platform === "darwin" ? ["h264_videotoolbox"] : process.platform === "win32" ? ["h264_nvenc", "h264_qsv", "h264_amf"] : ["h264_nvenc", "h264_vaapi"];
   for (const enc of candidates) {
     try {
-      // A real one-second test encode: listing encoders isn't enough (driver/GPU may be missing).
-      await run(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30", "-t", "1", "-c:v", enc, "-f", "null", "-"]);
+      // A real one-second test encode with the settings we use: listing encoders isn't enough
+      // (driver/GPU may be missing, or too old for an option).
+      await run(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30", "-t", "1", "-pix_fmt", "yuv420p", ...encoderArgs(enc, 1000, 30), "-f", "null", "-"]);
       return (encoderCache = enc);
     } catch {
       /* try the next one */
@@ -58,15 +68,18 @@ async function detectEncoder() {
   return (encoderCache = "libx264");
 }
 
-function encoderArgs(enc, kbps) {
-  const rate = [`-b:v`, `${kbps}k`, "-maxrate", `${Math.round(kbps * 1.5)}k`, "-bufsize", `${kbps * 2}k`];
+/** Hardware encoders turn forced keyframes into plain I-frames (or ignore them) unless told to make them IDR. */
+function encoderArgs(enc, kbps, fps) {
+  const rate = ["-g", String(Math.max(1, Math.round(fps * GOP_SECONDS))), `-b:v`, `${kbps}k`, "-maxrate", `${Math.round(kbps * 1.5)}k`, "-bufsize", `${kbps * 2}k`];
   switch (enc) {
     case "libx264":
-      return ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", ...rate];
+      return ["-c:v", "libx264", "-preset", "veryfast", "-forced-idr", "1", "-profile:v", "high", ...rate];
     case "h264_videotoolbox":
       return ["-c:v", "h264_videotoolbox", "-profile:v", "high", "-allow_sw", "1", ...rate];
     case "h264_nvenc":
-      return ["-c:v", "h264_nvenc", "-preset", "p5", "-profile:v", "high", ...rate];
+      return ["-c:v", "h264_nvenc", "-preset", "p5", "-forced-idr", "1", "-profile:v", "high", ...rate];
+    case "h264_qsv":
+      return ["-c:v", "h264_qsv", "-forced_idr", "1", ...rate];
     default:
       return ["-c:v", enc, ...rate];
   }
@@ -101,7 +114,7 @@ async function transcode({ input, workDir, heights, keyHex, keyUri, segmentSecon
     fs.mkdirSync(dir, { recursive: true });
     args.push(
       "-map", `[o${i}]`, "-map", "0:a:0?",
-      ...encoderArgs(enc, VIDEO_KBPS[label]),
+      ...encoderArgs(enc, VIDEO_KBPS[label], src.fps),
       // Keyframe every segment boundary so every quality switches cleanly.
       "-force_key_frames", `expr:gte(t,n_forced*${segmentSeconds})`,
       "-c:a", "aac", "-b:a", `${AUDIO_KBPS}k`, "-ac", "2",

@@ -1,7 +1,7 @@
 {
   "name": "dhara-desktop",
   "productName": "dhara",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "dhara desktop: compress, encrypt and upload videos",
   "main": "src/main.js",
   "private": true,
