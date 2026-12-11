@@ -63,7 +63,8 @@ video{width:100%;height:100%;display:block;object-fit:contain;background:#000}
 @keyframes flash{0%{opacity:.95;transform:scale(.9)}100%{opacity:0;transform:scale(1.25)}}
 .spinner{position:absolute;left:50%;top:50%;z-index:3;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;
   border:2.5px solid rgba(255,255,255,.22);border-top-color:#fff;animation:spin .8s linear infinite;display:none}
-.waiting .spinner{display:block}
+.waiting .spinner{display:block;animation:spin .8s linear infinite,appear .18s .12s both}
+@keyframes appear{from{opacity:0}}
 .waiting .big{opacity:0}
 @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -269,8 +270,49 @@ video{width:100%;height:100%;display:block;object-fit:contain;background:#000}
     $("play").setAttribute("aria-label", v.paused ? "Play" : "Pause");
   }
   v.addEventListener("play", sync); v.addEventListener("pause", sync); sync();
-  v.addEventListener("waiting", function(){ p.classList.add("waiting"); });
-  ["playing","canplay","seeked"].forEach(function(e){ v.addEventListener(e, function(){ p.classList.remove("waiting"); }); });
+
+  // ---- loading state ----
+  var switching = false, frozen = false;
+  function syncLoading(){
+    var starved = v.seeking || (!v.paused && !v.ended && v.readyState < 3);
+    p.classList.toggle("waiting", !v.error && (switching || frozen || starved));
+  }
+  ["waiting","seeking","seeked","playing","canplay","pause","ended","error"].forEach(function(e){ v.addEventListener(e, syncLoading); });
+
+  // Changing quality empties the buffer. Browsers then restart the sound at once but hold the picture
+  // until the next keyframe, seconds later. Seeking in place makes both wait and restart together.
+  function resync(){ v.currentTime = v.currentTime; }
+  function switchLevel(i){
+    if (hls.currentLevel === i) { hls.nextLevel = i; return; } // already on screen: only what's ahead changes
+    switching = true; syncLoading();
+    hls.currentLevel = i;
+  }
+  if (hls) {
+    hls.on(Hls.Events.BUFFER_FLUSHED, function(){ if (switching) resync(); });
+    hls.on(Hls.Events.FRAG_BUFFERED, function(_, d){
+      if (switching && d.frag.type === "main" && d.frag.level === hls.loadLevel) { switching = false; syncLoading(); }
+    });
+    hls.on(Hls.Events.ERROR, function(_, d){ if (d.fatal) { switching = false; syncLoading(); } });
+  }
+
+  // Safety net: the clock (sound) advances but no new picture arrives. Show the spinner and resync.
+  var seenFrames = -1, seenAt = 0, resyncs = 0;
+  setInterval(function(){
+    if (!v.getVideoPlaybackQuality || !v.videoWidth) return;
+    var n = v.getVideoPlaybackQuality().totalVideoFrames, t = v.currentTime;
+    if (n !== seenFrames) {
+      if (seenFrames >= 0 && n > seenFrames + 2) resyncs = 0;
+      seenFrames = n; seenAt = t;
+      if (frozen) { frozen = false; syncLoading(); }
+      return;
+    }
+    if (v.paused || v.seeking || v.ended || v.readyState < 3 || document.hidden || t < seenAt || v.duration - t < 1.5) { seenAt = t; return; }
+    if (t - seenAt < 0.8 * v.playbackRate) return;
+    seenAt = t;
+    frozen = resyncs < 2; // a stream with no more pictures (sound only) is left to play
+    if (frozen) { resyncs++; resync(); }
+    syncLoading();
+  }, 200);
   function flash(){ var f = $("flash"); f.innerHTML = v.paused ? I.pause : I.play; f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); }
   $("big").onclick = function(e){ e.stopPropagation(); toggle(); };
   $("play").onclick = toggle;
@@ -341,9 +383,9 @@ video{width:100%;height:100%;display:block;object-fit:contain;background:#000}
     e.stopPropagation();
     if (!hls) return;
     var cur = hls.levels[hls.currentLevel];
-    var items = [{ label: "Auto", end: hls.autoLevelEnabled && cur ? cur.height + "p" : "", on: hls.autoLevelEnabled, pick: function(){ hls.currentLevel = -1; toast("Auto quality"); } }];
+    var items = [{ label: "Auto", end: hls.autoLevelEnabled && cur ? cur.height + "p" : "", on: hls.autoLevelEnabled, pick: function(){ hls.loadLevel = -1; toast("Auto quality"); } }];
     hls.levels.map(function(l, i){ return { h: l.height, i: i }; }).sort(function(a, b){ return b.h - a.h; }).forEach(function(l){
-      items.push({ label: l.h + "p", on: !hls.autoLevelEnabled && hls.currentLevel === l.i, pick: function(){ hls.currentLevel = l.i; toast(l.h + "p"); } });
+      items.push({ label: l.h + "p", on: !hls.autoLevelEnabled && hls.loadLevel === l.i, pick: function(){ switchLevel(l.i); toast(l.h + "p"); } });
     });
     openMenu("Quality", items);
   };
